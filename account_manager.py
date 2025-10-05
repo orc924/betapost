@@ -54,11 +54,15 @@ class AccountManager:
                         migrated[username] = {
                             'tiktok': timestamps.copy(),
                             'youtube': timestamps.copy(),
-                            'instagram': timestamps.copy()
+                            'instagram': timestamps.copy(),
+                            'x': timestamps.copy()
                         }
                     elif isinstance(timestamps, dict):
-                        # New format: already per-platform
+                        # New format: already per-platform, but ensure X exists
                         migrated[username] = timestamps
+                        # Add X if missing (for accounts created before X integration)
+                        if 'x' not in migrated[username]:
+                            migrated[username]['x'] = []
                 return migrated
         return {}
     

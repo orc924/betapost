@@ -199,6 +199,7 @@ class AutoRepostBotV2(commands.Bot):
             ('TikTok', 'tiktok'),
             ('YouTube', 'youtube'),
             ('Instagram', 'instagram'),
+            ('X (Twitter)', 'x'),
             ('All Platforms', 'all')
         ]
         return [
