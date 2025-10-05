@@ -236,6 +236,10 @@ class SchedulingQueue:
         """Get all pending scheduled posts"""
         return [post for post in self.queue if post['status'] == 'pending']
     
+    def get_pending_by_username(self, username: str) -> List[Dict]:
+        """Get pending scheduled posts for a specific username"""
+        return [post for post in self.queue if post['status'] == 'pending' and post['username'] == username]
+    
     def get_due_posts(self) -> List[Dict]:
         """Get posts that are due to be posted now"""
         now_ny = datetime.now(self.ny_tz)

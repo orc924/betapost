@@ -1,0 +1,208 @@
+2025-10-06 03:28:17.36
+5444e7e8
+User
+return self._loop.run_until_complete(task)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/asyncio/base_events.py", line 641, in run_until_complete
+2025-10-06 03:28:17.36
+5444e7e8
+User
+self.run_forever()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/asyncio/base_events.py", line 608, in run_forever
+2025-10-06 03:28:17.36
+5444e7e8
+User
+self._run_once()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/asyncio/base_events.py", line 1936, in _run_once
+2025-10-06 03:28:17.36
+5444e7e8
+User
+handle._run()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/asyncio/events.py", line 84, in _run
+2025-10-06 03:28:17.36
+5444e7e8
+User
+self._context.run(self._callback, *self._args)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/discord/ext/tasks/__init__.py", line 246, in _loop
+2025-10-06 03:28:17.36
+5444e7e8
+User
+await self.coro(*args, **kwargs)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/discord_bot_v2.py", line 652, in scheduler_loop
+2025-10-06 03:28:17.36
+5444e7e8
+User
+result = self.uploader.upload_video(video_path, captions, username)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/safe_uploader.py", line 183, in upload_video
+2025-10-06 03:28:17.36
+5444e7e8
+User
+response = requests.post(
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/requests/api.py", line 115, in post
+2025-10-06 03:28:17.36
+5444e7e8
+User
+return request("post", url, data=data, json=json, **kwargs)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/requests/api.py", line 59, in request
+2025-10-06 03:28:17.36
+5444e7e8
+User
+return session.request(method=method, url=url, **kwargs)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/requests/sessions.py", line 589, in request
+2025-10-06 03:28:17.36
+5444e7e8
+User
+resp = self.send(prep, **send_kwargs)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/requests/sessions.py", line 703, in send
+2025-10-06 03:28:17.36
+5444e7e8
+User
+r = adapter.send(request, **kwargs)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/requests/adapters.py", line 644, in send
+2025-10-06 03:28:17.36
+5444e7e8
+User
+resp = conn.urlopen(
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/urllib3/connectionpool.py", line 787, in urlopen
+2025-10-06 03:28:17.36
+5444e7e8
+User
+response = self._make_request(
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/urllib3/connectionpool.py", line 534, in _make_request
+2025-10-06 03:28:17.36
+5444e7e8
+User
+response = conn.getresponse()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/urllib3/connection.py", line 565, in getresponse
+2025-10-06 03:28:17.36
+5444e7e8
+User
+httplib_response = super().getresponse()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/http/client.py", line 1395, in getresponse
+2025-10-06 03:28:17.36
+5444e7e8
+User
+response.begin()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/http/client.py", line 325, in begin
+2025-10-06 03:28:17.36
+5444e7e8
+User
+version, status, reason = self._read_status()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/http/client.py", line 286, in _read_status
+2025-10-06 03:28:17.36
+5444e7e8
+User
+line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/socket.py", line 718, in readinto
+2025-10-06 03:28:17.36
+5444e7e8
+User
+return self._sock.recv_into(b)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/ssl.py", line 1314, in recv_into
+2025-10-06 03:28:17.36
+5444e7e8
+User
+return self.read(nbytes, buffer)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/ssl.py", line 1166, in read
+2025-10-06 03:28:17.36
+5444e7e8
+User
+return self._sslobj.read(len, buffer)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+2025-10-05 20:28:17,367 - discord.gateway - WARNING - Shard ID None heartbeat blocked for more than 30 seconds.
+2025-10-06 03:28:17.36
+5444e7e8
+User
+Loop thread traceback (most recent call last):
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/main.py", line 168, in
+2025-10-06 03:28:17.36
+5444e7e8
+User
+main()
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/main.py", line 156, in main
+2025-10-06 03:28:17.36
+5444e7e8
+User
+run_bot_v2(config)
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/discord_bot_v2.py", line 765, in run_bot_v2
+2025-10-06 03:28:17.36
+5444e7e8
+User
+bot.run(config['discord']['bot_token'])
+2025-10-06 03:28:17.36
+5444e7e8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/discord/client.py", line 929, in run

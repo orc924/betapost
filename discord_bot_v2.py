@@ -13,6 +13,7 @@ from discord.ui import View, Button
 from typing import Dict, List, Optional
 from datetime import datetime
 import pytz
+from concurrent.futures import ThreadPoolExecutor
 
 from google_drive_monitor import GoogleDriveMonitor
 from ai_caption_generator import AICaptionGenerator
@@ -113,6 +114,7 @@ class AutoRepostBotV2(commands.Bot):
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
         self.logger = logging.getLogger('AutoRepostBotV2')
+        self.executor = ThreadPoolExecutor(max_workers=2)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for username parameter"""
@@ -767,7 +769,7 @@ class AutoRepostBotV2(commands.Bot):
                     embed = discord.Embed(
                         title="📋 Recent System Logs",
                         description="No log file found",
-                        color=discord.Color.grey()
+                        color=discord.Color.light_gray()
                     )
                 
                 await interaction.followup.send(embed=embed)
@@ -809,13 +811,32 @@ class AutoRepostBotV2(commands.Bot):
                     if self.notification_channel:
                         await self.notification_channel.send(f"🕐 Posting scheduled video for **{username}**: {filename}")
                     
-                    success = self.drive_monitor.download_video(file_id, video_path)
+                    # Run blocking operations in thread executor to avoid blocking Discord event loop
+                    loop = asyncio.get_event_loop()
+                    
+                    success = await loop.run_in_executor(
+                        self.executor, 
+                        self.drive_monitor.download_video, 
+                        file_id, 
+                        video_path
+                    )
                     if not success:
                         self.scheduling_queue.mark_as_failed(post['id'], "Download failed")
                         continue
                     
-                    captions = self.caption_generator.generate_all_platform_captions(video_path)
-                    result = self.uploader.upload_video(video_path, captions, username)
+                    captions = await loop.run_in_executor(
+                        self.executor,
+                        self.caption_generator.generate_all_platform_captions,
+                        video_path
+                    )
+                    
+                    result = await loop.run_in_executor(
+                        self.executor,
+                        self.uploader.upload_video,
+                        video_path,
+                        captions,
+                        username
+                    )
                     
                     if result['success']:
                         self.scheduling_queue.mark_as_posted(post['id'])
