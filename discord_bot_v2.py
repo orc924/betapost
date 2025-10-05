@@ -821,6 +821,20 @@ class AutoRepostBotV2(commands.Bot):
                         by_day[day_key] = []
                     by_day[day_key].append(post)
                 
+                # Build summary first
+                summary = f"**{title}**\n"
+                summary += f"📊 Total Posts: {len(posts)} | Days: {len(by_day)}\n"
+                summary += f"🕐 Generated: {datetime.now(self.ny_tz).strftime('%Y-%m-%d %I:%M %p ET')}\n\n"
+                
+                # Show posts per day summary
+                summary += "**Posts per day:**\n"
+                for day_key in sorted(by_day.keys()):
+                    day_posts = by_day[day_key]
+                    day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%b %d, %Y')
+                    summary += f"• {day_date}: {len(day_posts)} posts\n"
+                
+                await interaction.followup.send(summary)
+                
                 # Build copyable text
                 text_output = f"=== {title} ===\n"
                 text_output += f"Total Posts: {len(posts)} | Days: {len(by_day)}\n"
