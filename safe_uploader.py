@@ -8,9 +8,10 @@ import time
 import random
 import logging
 import requests
-from typing import Dict, List
+from typing import Dict, List, Optional
 from datetime import datetime, timedelta
 import json
+from account_manager import AccountManager
 
 
 class SafeMultiPlatformUploader:
@@ -26,13 +27,7 @@ class SafeMultiPlatformUploader:
         
         self.history_file = os.path.join(config['storage']['logs_dir'], 'posting_history.json')
         self.logger = logging.getLogger('SafeMultiPlatformUploader')
-        
-        self.daily_limits = {
-            'tiktok': 3,
-            'youtube': 2,
-            'twitter': 5,
-            'instagram': 2
-        }
+        self.account_manager = AccountManager()
     
     def _get_posting_history(self) -> Dict:
         """Get posting history from file"""
@@ -67,19 +62,27 @@ class SafeMultiPlatformUploader:
         
         return count
     
-    def _can_post_to_platform(self, platform: str) -> bool:
-        """Check if we can post to a platform today"""
-        posts_today = self._get_posts_today(platform)
-        limit = self.daily_limits.get(platform, 10)
+    def _can_post_to_platform(self, platform: str, username: Optional[str] = None) -> bool:
+        """Check if we can post to a platform today based on account KPI"""
+        if username:
+            # Use account's KPI limit per platform
+            account = self.account_manager.get_account(username)
+            if account:
+                kpi_limit = account.get('kpi_limit', 10)
+                remaining = self.account_manager.get_remaining_posts(username)
+                if isinstance(remaining, dict):
+                    platform_remaining = remaining.get(platform, 0)
+                    can_post = platform_remaining > 0
+                    if not can_post:
+                        posts_today = kpi_limit - platform_remaining if kpi_limit else 0
+                        self.logger.warning(
+                            f"Daily limit reached for {platform}: {posts_today}/{kpi_limit}"
+                        )
+                    return can_post
         
-        can_post = posts_today < limit
-        
-        if not can_post:
-            self.logger.warning(
-                f"Daily limit reached for {platform}: {posts_today}/{limit}"
-            )
-        
-        return can_post
+        # Fallback: no username provided (shouldn't happen)
+        self.logger.warning(f"No username provided for platform check, allowing post")
+        return True
     
     def _record_post(self, platforms: List[str], video_path: str, result: Dict):
         """Record a post in history"""
@@ -126,7 +129,7 @@ class SafeMultiPlatformUploader:
             skipped_platforms = []
             
             for platform in platforms:
-                if self._can_post_to_platform(platform):
+                if self._can_post_to_platform(platform, username):
                     allowed_platforms.append(platform)
                 else:
                     skipped_platforms.append(platform)
@@ -219,19 +222,25 @@ class SafeMultiPlatformUploader:
             except:
                 pass
     
-    def get_daily_stats(self) -> Dict:
-        """Get posting statistics for today"""
+    def get_daily_stats(self, username: Optional[str] = None) -> Dict:
+        """Get posting statistics for today (legacy - use AccountManager instead)"""
         stats = {}
+        
+        # Use account's KPI limit if username provided
+        kpi_limit = 10
+        if username:
+            account = self.account_manager.get_account(username)
+            if account:
+                kpi_limit = account.get('kpi_limit', 10)
         
         for platform in self.enabled_platforms:
             posts_today = self._get_posts_today(platform)
-            limit = self.daily_limits.get(platform, 10)
             
             stats[platform] = {
                 'posts_today': posts_today,
-                'daily_limit': limit,
-                'remaining': limit - posts_today,
-                'can_post': posts_today < limit
+                'daily_limit': kpi_limit,
+                'remaining': kpi_limit - posts_today,
+                'can_post': posts_today < kpi_limit
             }
         
         return stats

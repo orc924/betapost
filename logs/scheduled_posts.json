@@ -55,19 +55,6 @@
     "scheduled_for_day": "today"
   },
   {
-    "id": "2d5bbaa0-0325-4239-9b42-fa17f18174ac",
-    "username": "kreatorflow",
-    "drive_file_id": "1NYpdobfGSboqfxmc5SxiIdzmHBICUUqc",
-    "filename": "19700121_1541_68dc636024488191b85c6e827d12fddd.mp4",
-    "scheduled_at": "2025-10-05T15:22:43.991546-04:00",
-    "status": "failed",
-    "created_at": "2025-10-05T14:30:43.991714-04:00",
-    "posted_at": null,
-    "scheduled_for_day": "today",
-    "error": "Daily limits reached for all platforms",
-    "failed_at": "2025-10-05T15:34:22.658053-04:00"
-  },
-  {
     "id": "bdbb978f-9ce3-47b5-b763-eb6703e6fe9b",
     "username": "aifunnymeme",
     "drive_file_id": "18nARDodcwhOGk0KaYki-qo1n9BjhtCi0",
@@ -108,17 +95,6 @@
     "scheduled_at": "2025-10-06T00:51:06.842083-04:00",
     "status": "pending",
     "created_at": "2025-10-05T15:07:45.493311-04:00",
-    "posted_at": null,
-    "scheduled_for_day": "today"
-  },
-  {
-    "id": "2d5bbaa0-0325-4239-9b42-fa17f18174ac",
-    "username": "kreatorflow",
-    "drive_file_id": "1NYpdobfGSboqfxmc5SxiIdzmHBICUUqc",
-    "filename": "19700121_1541_68dc636024488191b85c6e827d12fddd.mp4",
-    "scheduled_at": "2025-10-05T15:22:43.991546-04:00",
-    "status": "pending",
-    "created_at": "2025-10-05T14:30:43.991714-04:00",
     "posted_at": null,
     "scheduled_for_day": "today"
   },
