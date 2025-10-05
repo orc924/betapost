@@ -135,47 +135,50 @@ class SchedulingQueue:
         account = account_manager.get_account(username)
         kpi_limit = account.get('kpi_limit') if account else None
         
-        # Calculate how many posts can fit today
-        posts_for_today = num_posts
-        if remaining_kpi is not None:
+        # Calculate how many posts can fit in first_slot's calendar day
+        # Use first_slot's date to determine which day we're filling
+        first_slot_date = first_slot.date()
+        now_date = datetime.now(self.ny_tz).date()
+        
+        if first_slot_date == now_date and remaining_kpi is not None:
+            # If scheduling for today and caller provided remaining_kpi, use it
             posts_for_today = min(num_posts, remaining_kpi)
+        elif kpi_limit:
+            # Otherwise, calculate capacity for first_slot's calendar day
+            # Count posts already scheduled for that day
+            day_start = first_slot.replace(hour=0, minute=0, second=0, microsecond=0)
+            day_end = day_start + timedelta(days=1)
+            
+            already_scheduled_this_day = sum(
+                1 for post in self.queue
+                if post['username'] == username and post['status'] == 'pending' and
+                day_start <= datetime.fromisoformat(post['scheduled_at']) < day_end
+            )
+            
+            available_slots = max(kpi_limit - already_scheduled_this_day, 0)
+            posts_for_today = min(num_posts, available_slots)
+            self.logger.info(f"Day {first_slot_date} has {already_scheduled_this_day} posts, {available_slots} slots available")
+        else:
+            posts_for_today = num_posts
         
-        # Generate today's schedule
-        today_times = self._generate_schedule_times_from_start(posts_for_today, first_slot)
-        all_times = today_times
+        # Generate schedule for first_slot's calendar day
+        if posts_for_today > 0:
+            today_times = self._generate_schedule_times_from_start(posts_for_today, first_slot)
+            all_times = today_times
+        else:
+            today_times = []
+            all_times = []
         
-        # If there are remaining posts, schedule them across multiple days
+        # If there are remaining posts, schedule them across subsequent days
         remaining_posts = num_posts - posts_for_today
         if remaining_posts > 0 and kpi_limit is not None and kpi_limit > 0:
-            # Check if "today's" posts spill into tomorrow (after midnight)
-            midnight_tonight = first_slot.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-            
-            # Count how many of the "today" posts actually land tomorrow
-            posts_in_tomorrow = sum(1 for t in today_times if t >= midnight_tonight)
-            
-            # Start multi-day scheduling from tomorrow
-            tomorrow_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
-            
-            # If some "today" posts spilled into tomorrow, fill up tomorrow to reach kpi_limit
-            if posts_in_tomorrow > 0 and posts_in_tomorrow < kpi_limit:
-                # Fill tomorrow to reach kpi_limit
-                posts_needed_for_tomorrow = kpi_limit - posts_in_tomorrow
-                posts_for_tomorrow = min(posts_needed_for_tomorrow, remaining_posts)
-                
-                tomorrow_times = self._generate_schedule_times_from_start(posts_for_tomorrow, tomorrow_9am)
-                all_times.extend(tomorrow_times)
-                remaining_posts -= posts_for_tomorrow
-                
-                self.logger.info(f"Scheduled {posts_for_tomorrow} more posts for tomorrow to reach {kpi_limit} total")
-                
-                # Start from day after tomorrow for remaining posts
-                current_day = tomorrow_9am + timedelta(days=1)
-            else:
-                # No spillover or tomorrow is full, start from tomorrow
-                current_day = tomorrow_9am
+            # Start from next calendar day after first_slot
+            next_day_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
             
             # Schedule remaining posts across subsequent days
+            current_day = next_day_9am
             posts_scheduled = 0
+            
             while posts_scheduled < remaining_posts:
                 posts_for_this_day = min(kpi_limit, remaining_posts - posts_scheduled)
                 day_times = self._generate_schedule_times_from_start(posts_for_this_day, current_day)
