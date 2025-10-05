@@ -127,7 +127,16 @@ class AutoRepostBotV2(commands.Bot):
                 file_ids = [v['id'] for v in videos]
                 filenames = [v['name'] for v in videos]
                 
-                remaining_kpi = self.account_manager.get_remaining_posts(username)
+                # Get minimum remaining across all platforms for scheduling
+                remaining_dict = self.account_manager.get_remaining_posts(username)
+                if remaining_dict is None:
+                    remaining_kpi = None  # Unlimited
+                elif isinstance(remaining_dict, dict):
+                    # Get minimum remaining across all platforms
+                    remaining_kpi = min(remaining_dict.values()) if remaining_dict else 0
+                else:
+                    remaining_kpi = remaining_dict
+                
                 scheduled_posts = self.scheduling_queue.schedule_posts(username, file_ids, filenames, remaining_kpi)
                 
                 today_posts = [p for p in scheduled_posts if p.get('scheduled_for_day') == 'today']
@@ -480,8 +489,11 @@ class AutoRepostBotV2(commands.Bot):
                 kpi_text = ""
                 for acc in accounts[:5]:
                     status = self.account_manager.get_kpi_status(acc)
-                    kpi_text += f"**{acc}**: {status['posts_last_24h']}/{status['kpi_limit']}\n"
-                embed.add_field(name="Posts (Last 24 Hours)", value=kpi_text, inline=False)
+                    if status:
+                        total = status['total_posts']
+                        limit = status['kpi_limit']
+                        kpi_text += f"**{acc}**: {total} posts (limit: {limit})\n"
+                embed.add_field(name="Posts (Last 24 Hours)", value=kpi_text or "No accounts", inline=False)
             
             await interaction.response.send_message(embed=embed)
         

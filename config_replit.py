@@ -15,7 +15,7 @@ def get_config_from_env():
     """
     config = {
         "google_drive": {
-            "watch_folder_id": os.getenv('GOOGLE_DRIVE_FOLDER_ID', ''),
+            "watch_folder_id": os.getenv('GOOGLE_DRIVE_FOLDER_ID'),
             "credentials_file": "config/credentials.json",
             "token_file": "config/token.json",
             "polling_interval_minutes": int(os.getenv('POLLING_INTERVAL', '5'))
