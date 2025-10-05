@@ -609,6 +609,172 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.response.send_message(embed=embed)
         
+        @self.tree.command(name="debug_schedule", description="[DEBUG] Show detailed schedule information")
+        @app_commands.describe(username="Account username (leave empty for all)")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def debug_schedule(interaction: discord.Interaction, username: str = None):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                if username:
+                    posts = self.scheduling_queue.get_pending_by_username(username)
+                    title = f"🔍 Debug Schedule: {username}"
+                else:
+                    posts = self.scheduling_queue.get_pending_posts()
+                    title = "🔍 Debug Schedule: All Accounts"
+                
+                if not posts:
+                    await interaction.followup.send(f"No scheduled posts found{f' for {username}' if username else ''}")
+                    return
+                
+                posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
+                
+                # Group by day
+                by_day = {}
+                for post in posts_sorted:
+                    scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                    day_key = scheduled_time.strftime('%Y-%m-%d')
+                    if day_key not in by_day:
+                        by_day[day_key] = []
+                    by_day[day_key].append(post)
+                
+                embed = discord.Embed(
+                    title=title,
+                    description=f"**Total Posts:** {len(posts)}\n**Days Covered:** {len(by_day)}",
+                    color=discord.Color.orange()
+                )
+                
+                # Show first 10 days
+                for day_key in sorted(by_day.keys())[:10]:
+                    day_posts = by_day[day_key]
+                    day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%B %d, %Y')
+                    
+                    # Show first 5 times for this day
+                    times_text = ""
+                    for post in day_posts[:5]:
+                        scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                        time_str = scheduled_time.strftime('%I:%M %p')
+                        file_id = post['drive_file_id'][:15]
+                        times_text += f"• {time_str} - File: ...{file_id}\n"
+                    
+                    if len(day_posts) > 5:
+                        times_text += f"_...and {len(day_posts) - 5} more_\n"
+                    
+                    embed.add_field(
+                        name=f"{day_date} ({len(day_posts)} posts)",
+                        value=times_text,
+                        inline=False
+                    )
+                
+                if len(by_day) > 10:
+                    embed.set_footer(text=f"Showing first 10 days. Total: {len(by_day)} days with scheduled posts.")
+                
+                await interaction.followup.send(embed=embed)
+                
+            except Exception as e:
+                await interaction.followup.send(f"❌ Error: {str(e)}")
+        
+        @self.tree.command(name="debug_duplicates", description="[DEBUG] Check for duplicate file IDs in schedule")
+        async def debug_duplicates(interaction: discord.Interaction):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                all_posts = self.scheduling_queue.queue
+                processed = self.drive_monitor._get_processed_files()
+                
+                # Find duplicates in schedule
+                file_ids = [p['drive_file_id'] for p in all_posts if p['status'] in ['pending', 'posted']]
+                duplicates_in_schedule = {}
+                for file_id in file_ids:
+                    count = file_ids.count(file_id)
+                    if count > 1:
+                        duplicates_in_schedule[file_id] = count
+                
+                # Find pending posts of already processed files
+                pending_but_processed = []
+                for post in all_posts:
+                    if post['status'] == 'pending' and post['drive_file_id'] in processed:
+                        pending_but_processed.append(post)
+                
+                embed = discord.Embed(
+                    title="🔍 Duplicate Check Results",
+                    color=discord.Color.red() if (duplicates_in_schedule or pending_but_processed) else discord.Color.green()
+                )
+                
+                embed.add_field(name="Total Posts in Queue", value=str(len(all_posts)), inline=True)
+                embed.add_field(name="Processed Files Tracked", value=str(len(processed)), inline=True)
+                embed.add_field(name="Unique File IDs", value=str(len(set(file_ids))), inline=True)
+                
+                if duplicates_in_schedule:
+                    dup_text = ""
+                    for file_id, count in list(duplicates_in_schedule.items())[:5]:
+                        dup_text += f"• `{file_id[:20]}...` appears {count} times\n"
+                    if len(duplicates_in_schedule) > 5:
+                        dup_text += f"_...and {len(duplicates_in_schedule) - 5} more_"
+                    embed.add_field(name="⚠️ Duplicates in Schedule", value=dup_text, inline=False)
+                else:
+                    embed.add_field(name="✅ Duplicates in Schedule", value="None found", inline=False)
+                
+                if pending_but_processed:
+                    pbp_text = ""
+                    for post in pending_but_processed[:5]:
+                        scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                        time_str = scheduled_time.strftime('%b %d %I:%M %p')
+                        pbp_text += f"• {post['username']}: {time_str}\n"
+                    if len(pending_but_processed) > 5:
+                        pbp_text += f"_...and {len(pending_but_processed) - 5} more_"
+                    embed.add_field(name="⚠️ Pending But Already Processed", value=pbp_text, inline=False)
+                else:
+                    embed.add_field(name="✅ Pending But Already Processed", value="None found", inline=False)
+                
+                await interaction.followup.send(embed=embed)
+                
+            except Exception as e:
+                await interaction.followup.send(f"❌ Error: {str(e)}")
+        
+        @self.tree.command(name="debug_logs", description="[DEBUG] Show recent system logs")
+        async def debug_logs(interaction: discord.Interaction):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                log_file = "logs/bot.log"
+                if os.path.exists(log_file):
+                    with open(log_file, 'r') as f:
+                        lines = f.readlines()
+                        recent_lines = lines[-30:]  # Last 30 lines
+                    
+                    log_text = "```\n" + "".join(recent_lines[-1500:]) + "\n```"  # Max 1500 chars
+                    
+                    embed = discord.Embed(
+                        title="📋 Recent System Logs",
+                        description=log_text[:4000],  # Discord limit
+                        color=discord.Color.blue()
+                    )
+                    embed.set_footer(text="Showing last 30 log entries")
+                else:
+                    embed = discord.Embed(
+                        title="📋 Recent System Logs",
+                        description="No log file found",
+                        color=discord.Color.grey()
+                    )
+                
+                await interaction.followup.send(embed=embed)
+                
+            except Exception as e:
+                await interaction.followup.send(f"❌ Error: {str(e)}")
+        
         await self.tree.sync()
         self.logger.info("Slash commands synced with Discord")
     
