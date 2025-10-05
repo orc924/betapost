@@ -32,7 +32,7 @@ def get_config_from_env():
             "bot_token": os.getenv('DISCORD_BOT_TOKEN')
         },
         "platforms": {
-            "enabled": ["tiktok", "youtube", "instagram"],
+            "enabled": ["tiktok", "youtube", "instagram", "x"],
             "usernames": {
                 "tiktok": os.getenv('TIKTOK_USERNAME', ''),
                 "youtube": os.getenv('YOUTUBE_USERNAME', ''),
