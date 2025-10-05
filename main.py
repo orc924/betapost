@@ -7,6 +7,8 @@ Main Entry Point for Replit
 import os
 import sys
 import logging
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # Add current directory to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +16,33 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config_replit import get_config_from_env, save_google_credentials_from_env
 from discord_bot_v2 import run_bot_v2
 from account_manager import AccountManager
+
+
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    """Simple HTTP health check endpoint for deployment"""
+    
+    def do_GET(self):
+        if self.path == '/' or self.path == '/health':
+            self.send_response(200)
+            self.send_header('Content-type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(b'Discord Bot Running')
+        else:
+            self.send_response(404)
+            self.end_headers()
+    
+    def log_message(self, format, *args):
+        # Suppress HTTP server logs
+        pass
+
+
+def start_health_server(port=8080):
+    """Start HTTP health check server in background thread"""
+    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    print(f"✅ Health check server started on port {port}")
+    return server
 
 
 def setup_directories(config: dict):
@@ -110,6 +139,11 @@ def main():
         print("✅ Account 'aifunnymeme' already configured")
     print()
     
+    # Start health check server for deployment
+    print("🏥 Starting health check server...")
+    health_server = start_health_server(port=8080)
+    print()
+    
     # Start bot
     print("🚀 Starting Discord bot V2 (Multi-account + Scheduling)...")
     print("   Use /help in Discord to see available commands")
@@ -122,6 +156,7 @@ def main():
         run_bot_v2(config)
     except KeyboardInterrupt:
         print("\n👋 Shutting down...")
+        health_server.shutdown()
     except Exception as e:
         print(f"\n❌ Error: {e}")
         import traceback
