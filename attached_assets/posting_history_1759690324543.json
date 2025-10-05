@@ -1,0 +1,199 @@
+{
+  "posts": [
+    {
+      "timestamp": "2025-10-05T15:30:31.571752",
+      "platforms": [
+        "tiktok",
+        "youtube",
+        "instagram"
+      ],
+      "video": "20251004_1403_01k6pzz6jpf46t9qc27yz99b6e.mp4",
+      "success": true,
+      "response": {
+        "success": true,
+        "results": {
+          "tiktok": {
+            "success": true,
+            "publish_id": "7557760194713783584",
+            "status": "PUBLISH_COMPLETE",
+            "url": "https://www.tiktok.com/@aifunnymeme/video/7557760194713783584",
+            "video_was_transcoded": true,
+            "changes": [
+              "tiktok_sanitize: enforce CFR at 30fps (cfr_enforcement)"
+            ],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac",
+              "remote_job_id": "c764bf66-6f60-4802-b9b6-d6e4d01e08dd",
+              "remote_public_url": "https://balrog.upload-post.com/files/c764bf66-6f60-4802-b9b6-d6e4d01e08dd/out-487bfa67819c4e02b66045e76618a3f4.mp4"
+            }
+          },
+          "youtube": {
+            "success": true,
+            "post_id": "cJqdMWWMFac",
+            "url": "https://www.youtube.com/watch?v=cJqdMWWMFac",
+            "video_was_transcoded": false,
+            "changes": [],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac"
+            }
+          },
+          "instagram": {
+            "success": true,
+            "post_id": "17980311716872566",
+            "url": "https://www.instagram.com/reel/DPbsBz7j7Xi/",
+            "media_type": "REELS",
+            "video_was_transcoded": true,
+            "changes": [
+              "audio: -> AAC 128k [44100, 48000] stereo (got 96000Hz, ch=2)"
+            ],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac",
+              "remote_job_id": "382d2256-80f6-4819-8a94-2e7c9c6b8579",
+              "remote_public_url": "https://balrog.upload-post.com/files/382d2256-80f6-4819-8a94-2e7c9c6b8579/out-49ecf9014f994e86abb67e66665b31cb.mp4"
+            }
+          }
+        },
+        "usage": {
+          "count": 3,
+          "limit": -1,
+          "last_reset": "2025-10-05T10:29:11.826376"
+        }
+      }
+    },
+    {
+      "timestamp": "2025-10-05T16:52:35.118449",
+      "platforms": [
+        "tiktok",
+        "youtube",
+        "instagram"
+      ],
+      "video": "20251005_1615_01k6ss5em0f81v6wdbcwf9r24h.mp4",
+      "success": true,
+      "response": {
+        "success": true,
+        "results": {
+          "tiktok": {
+            "success": true,
+            "publish_id": "7557781360199470369",
+            "status": "PUBLISH_COMPLETE",
+            "url": "https://www.tiktok.com/@aifunnymeme/video/7557781360199470369",
+            "video_was_transcoded": true,
+            "changes": [
+              "tiktok_sanitize: enforce CFR at 30fps (cfr_enforcement)"
+            ],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac",
+              "remote_job_id": "373e47df-41a9-4932-8040-6fafdaf0dbda",
+              "remote_public_url": "https://balrog.upload-post.com/files/373e47df-41a9-4932-8040-6fafdaf0dbda/out-32facfe7a8e3444881ac7d8c3196a2a6.mp4"
+            }
+          },
+          "youtube": {
+            "success": true,
+            "post_id": "-u86zDe0KIE",
+            "url": "https://www.youtube.com/watch?v=-u86zDe0KIE",
+            "video_was_transcoded": false,
+            "changes": [],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac"
+            }
+          },
+          "instagram": {
+            "success": true,
+            "post_id": "17899155639283769",
+            "url": "https://www.instagram.com/reel/DPb1ckAiE3_/",
+            "media_type": "REELS",
+            "video_was_transcoded": true,
+            "changes": [
+              "audio: -> AAC 128k [44100, 48000] stereo (got 96000Hz, ch=2)"
+            ],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac",
+              "remote_job_id": "fa793975-71fe-40cd-b718-58b4b26e1741",
+              "remote_public_url": "https://balrog.upload-post.com/files/fa793975-71fe-40cd-b718-58b4b26e1741/out-a7ae67277ae94ee3a89c7afebefa25ae.mp4"
+            }
+          }
+        },
+        "usage": {
+          "count": 6,
+          "limit": -1,
+          "last_reset": "2025-10-05T10:29:11.826376"
+        }
+      }
+    },
+    {
+      "timestamp": "2025-10-05T17:51:00.878545",
+      "platforms": [
+        "tiktok"
+      ],
+      "video": "20251005_1536_01k6sr2yrte38an1y5tsffjz6q.mp4",
+      "success": true,
+      "response": {
+        "success": true,
+        "results": {
+          "tiktok": {
+            "success": true,
+            "publish_id": "7557796430669204768",
+            "status": "PUBLISH_COMPLETE",
+            "url": "https://www.tiktok.com/@aifunnymeme/video/7557796430669204768",
+            "video_was_transcoded": true,
+            "changes": [
+              "tiktok_sanitize: enforce CFR at 30fps (cfr_enforcement)"
+            ],
+            "prevalidation_metadata": {
+              "width": 704,
+              "height": 1280,
+              "fps": 30.0,
+              "duration": 10.1,
+              "container": "mov,mp4,m4a,3gp,3g2,mj2",
+              "video_codec": "h264",
+              "audio_codec": "aac",
+              "remote_job_id": "f534b413-0e0f-4711-ac5f-917d752a9427",
+              "remote_public_url": "https://balrog.upload-post.com/files/f534b413-0e0f-4711-ac5f-917d752a9427/out-8e029f75bd5d410bbea254faf5aab134.mp4"
+            }
+          }
+        },
+        "usage": {
+          "count": 7,
+          "limit": -1,
+          "last_reset": "2025-10-05T10:29:11.826376"
+        }
+      }
+    }
+  ]
+}

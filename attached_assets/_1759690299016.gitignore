@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pythonlibs/
+
+# Virtual environments
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Project specific
+config/token.json
+config/credentials.json
+downloads/*
+temp/*
+logs/*.log
+logs/posting_history.json
+logs/processed_files.json
+
+# Keep directory structure
+!downloads/.gitkeep
+!temp/.gitkeep
+!logs/.gitkeep
+!config/.gitkeep
+
+# Environment
+.env
+.replit
+replit.nix
+
+# System
+.DS_Store
+Thumbs.db
