@@ -494,13 +494,16 @@ class AutoRepostBotV2(commands.Bot):
                     await interaction.response.send_message(f"📭 No scheduled posts for **{username}**", ephemeral=True)
                     return
                 
+                # Sort posts by scheduled time
+                posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
+                
                 embed = discord.Embed(
                     title=f"📅 Scheduled Posts: {username}",
                     description=f"{len(posts)} pending post(s)",
                     color=discord.Color.blue()
                 )
                 
-                for i, post in enumerate(posts[:10], 1):
+                for i, post in enumerate(posts_sorted[:10], 1):
                     scheduled_time = datetime.fromisoformat(post['scheduled_at'])
                     bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
                     ny_str = scheduled_time.strftime('%I:%M %p')
@@ -515,8 +518,11 @@ class AutoRepostBotV2(commands.Bot):
                 
                 if len(posts) > 10:
                     embed.add_field(name="...", value=f"And {len(posts) - 10} more", inline=False)
-                
-                await interaction.response.send_message(embed=embed)
+                    # Add View More button
+                    view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz)
+                    await interaction.response.send_message(embed=embed, view=view)
+                else:
+                    await interaction.response.send_message(embed=embed)
             else:
                 all_posts = self.scheduling_queue.get_pending_posts()
                 if not all_posts:
