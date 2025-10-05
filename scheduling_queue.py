@@ -193,6 +193,62 @@ class SchedulingQueue:
             tomorrow_times = self._generate_schedule_times_from_start(remaining_posts, tomorrow_9am)
             all_times.extend(tomorrow_times)
         
+        # CRITICAL: Filter out file IDs that are already scheduled or posted
+        already_in_queue = {post['drive_file_id'] for post in self.queue 
+                           if post['username'] == username and post['status'] in ['pending', 'posted']}
+        
+        filtered_files = []
+        filtered_filenames = []
+        skipped_count = 0
+        
+        for file_id, filename in zip(drive_file_ids, filenames):
+            if file_id in already_in_queue:
+                self.logger.warning(f"Skipping duplicate file already in queue: {filename}")
+                skipped_count += 1
+            else:
+                filtered_files.append(file_id)
+                filtered_filenames.append(filename)
+        
+        if skipped_count > 0:
+            self.logger.info(f"Skipped {skipped_count} duplicate file(s) for {username}")
+        
+        # If all files are duplicates, return empty list
+        if not filtered_files:
+            self.logger.warning(f"All {len(drive_file_ids)} file(s) are already scheduled/posted for {username}")
+            return []
+        
+        # Update counts to use filtered lists
+        drive_file_ids = filtered_files
+        filenames = filtered_filenames
+        num_posts = len(drive_file_ids)
+        
+        # Recalculate schedule if needed after filtering
+        if num_posts != len(all_times):
+            if posts_for_today > 0:
+                posts_for_today = min(num_posts, posts_for_today)
+                today_times = self._generate_schedule_times_from_start(posts_for_today, first_slot)
+                all_times = today_times
+            else:
+                today_times = []
+                all_times = []
+            
+            remaining_posts = num_posts - posts_for_today
+            if remaining_posts > 0 and kpi_limit is not None and kpi_limit > 0:
+                next_day_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                current_day = next_day_9am
+                posts_scheduled = 0
+                
+                while posts_scheduled < remaining_posts:
+                    posts_for_this_day = min(kpi_limit, remaining_posts - posts_scheduled)
+                    day_times = self._generate_schedule_times_from_start(posts_for_this_day, current_day)
+                    all_times.extend(day_times)
+                    posts_scheduled += posts_for_this_day
+                    current_day += timedelta(days=1)
+            elif remaining_posts > 0:
+                tomorrow_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                tomorrow_times = self._generate_schedule_times_from_start(remaining_posts, tomorrow_9am)
+                all_times.extend(tomorrow_times)
+        
         scheduled_posts = []
         
         for i, (file_id, filename) in enumerate(zip(drive_file_ids, filenames)):

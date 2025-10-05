@@ -217,12 +217,23 @@ class AutoRepostBotV2(commands.Bot):
                 
                 scheduled_posts = self.scheduling_queue.schedule_posts(username, file_ids, filenames, remaining_kpi)
                 
+                # Check if all files were duplicates
+                if not scheduled_posts:
+                    await interaction.followup.send(
+                        f"⚠️ **No videos scheduled!**\n\n"
+                        f"All {len(videos)} video(s) are already scheduled or posted for **{username}**.\n"
+                        f"Use `/debug_duplicates` to check for duplicates in the queue."
+                    )
+                    return
+                
+                skipped = len(videos) - len(scheduled_posts)
+                
                 today_posts = [p for p in scheduled_posts if p.get('scheduled_for_day') == 'today']
                 tomorrow_posts = [p for p in scheduled_posts if p.get('scheduled_for_day') == 'tomorrow']
                 
                 embed = discord.Embed(
                     title=f"✅ Scheduled {len(scheduled_posts)} Video(s)",
-                    description=f"Account: **{username}**",
+                    description=f"Account: **{username}**" + (f"\n⚠️ Skipped {skipped} duplicate(s)" if skipped > 0 else ""),
                     color=discord.Color.blue()
                 )
                 
