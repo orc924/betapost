@@ -454,7 +454,9 @@ class AutoRepostBotV2(commands.Bot):
                 by_user = {}
                 for post in all_posts:
                     user = post['username']
-                    by_user[user] = by_user.get(user, 0) + 1
+                    if user not in by_user:
+                        by_user[user] = []
+                    by_user[user].append(post)
                 
                 embed = discord.Embed(
                     title="📅 All Scheduled Posts",
@@ -462,8 +464,23 @@ class AutoRepostBotV2(commands.Bot):
                     color=discord.Color.blue()
                 )
                 
-                for user, count in by_user.items():
-                    embed.add_field(name=user, value=f"{count} post(s)", inline=True)
+                for user, posts in by_user.items():
+                    posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
+                    posts_text = ""
+                    for post in posts_sorted[:5]:
+                        scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                        time_str = scheduled_time.strftime('%I:%M %p')
+                        date_str = scheduled_time.strftime('%b %d')
+                        posts_text += f"• {time_str} ({date_str})\n"
+                    
+                    if len(posts) > 5:
+                        posts_text += f"_...and {len(posts) - 5} more_"
+                    
+                    embed.add_field(
+                        name=f"{user} - {len(posts)} post(s)", 
+                        value=posts_text, 
+                        inline=True
+                    )
                 
                 await interaction.response.send_message(embed=embed)
         
