@@ -115,7 +115,19 @@ class SchedulingQueue:
         """
         num_posts = len(drive_file_ids)
         
-        first_slot = self._get_first_slot_time()
+        # Check if user has existing scheduled posts
+        existing_posts = [post for post in self.queue if post['username'] == username and post['status'] == 'pending']
+        
+        if existing_posts:
+            # Find the latest scheduled time
+            latest_time = max(datetime.fromisoformat(post['scheduled_at']) for post in existing_posts)
+            # Start new posts 30-60 minutes after the last scheduled post
+            buffer_minutes = random.randint(30, 60)
+            first_slot = latest_time + timedelta(minutes=buffer_minutes)
+            self.logger.info(f"Continuing schedule from last post at {latest_time.strftime('%I:%M %p')} + {buffer_minutes} min")
+        else:
+            # No existing posts, use default first slot logic
+            first_slot = self._get_first_slot_time()
         
         posts_for_today = num_posts
         if remaining_kpi is not None:
