@@ -194,6 +194,28 @@ class SchedulingQueue:
         """Get scheduled posts for a specific user"""
         return [post for post in self.queue if post['username'] == username and post['status'] == 'pending']
     
+    def count_scheduled_posts_today(self, username: str) -> int:
+        """Count how many posts are already scheduled for today for this user
+        
+        This is CRITICAL for KPI enforcement - we need to count pending scheduled posts
+        to avoid bunching when the daily limit is reached
+        """
+        now_ny = datetime.now(self.ny_tz)
+        today_start = now_ny.replace(hour=1, minute=0, second=0, microsecond=0)
+        if now_ny.hour < 1:
+            today_start -= timedelta(days=1)
+        
+        tomorrow_start = today_start + timedelta(days=1)
+        
+        count = 0
+        for post in self.queue:
+            if post['username'] == username and post['status'] == 'pending':
+                scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                if today_start <= scheduled_time < tomorrow_start:
+                    count += 1
+        
+        return count
+    
     def mark_as_posted(self, post_id: str):
         """Mark a scheduled post as completed"""
         for post in self.queue:

@@ -128,14 +128,22 @@ class AutoRepostBotV2(commands.Bot):
                 filenames = [v['name'] for v in videos]
                 
                 # Get minimum remaining across all platforms for scheduling
+                # CRITICAL: Must count BOTH posted AND already-scheduled posts
                 remaining_dict = self.account_manager.get_remaining_posts(username)
+                
+                # Count pending scheduled posts for today
+                today_scheduled = self.scheduling_queue.count_scheduled_posts_today(username)
+                
                 if remaining_dict is None:
                     remaining_kpi = None  # Unlimited
                 elif isinstance(remaining_dict, dict):
-                    # Get minimum remaining across all platforms
-                    remaining_kpi = min(remaining_dict.values()) if remaining_dict else 0
+                    # Get minimum remaining across all platforms, then subtract already-scheduled
+                    min_remaining = min(remaining_dict.values()) if remaining_dict else 0
+                    remaining_kpi = max(0, min_remaining - today_scheduled)
                 else:
-                    remaining_kpi = remaining_dict
+                    remaining_kpi = max(0, remaining_dict - today_scheduled)
+                
+                self.logger.info(f"Scheduling for {username}: {len(videos)} videos, {remaining_kpi} slots available today ({today_scheduled} already scheduled)")
                 
                 scheduled_posts = self.scheduling_queue.schedule_posts(username, file_ids, filenames, remaining_kpi)
                 
