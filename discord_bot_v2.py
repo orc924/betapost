@@ -23,7 +23,7 @@ from scheduling_queue import SchedulingQueue
 
 
 class ScheduleView(View):
-    """View with button to see full schedule"""
+    """View with buttons to see full schedule and copy it"""
     
     def __init__(self, posts: List[Dict], username: str, ny_tz, bangkok_tz):
         super().__init__(timeout=300)  # 5 minute timeout
@@ -50,7 +50,7 @@ class ScheduleView(View):
         for i, post in enumerate(page_posts, start_idx + 1):
             scheduled_time = datetime.fromisoformat(post['scheduled_at'])
             bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
-            filename = post['filename'][:50]
+            filename = post['filename']
             
             ny_str = scheduled_time.strftime('%I:%M %p (%b %d)')
             bangkok_str = bangkok_time.strftime('%I:%M %p (%b %d)')
@@ -83,10 +83,78 @@ class ScheduleView(View):
         self.current_page += 1
         await self._show_page(interaction)
     
+    def _generate_copyable_text(self) -> str:
+        """Generate copyable text format of full schedule"""
+        # Group by day
+        by_day = {}
+        for post in self.posts:
+            scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+            day_key = scheduled_time.strftime('%Y-%m-%d')
+            if day_key not in by_day:
+                by_day[day_key] = []
+            by_day[day_key].append(post)
+        
+        # Build copyable text
+        text_output = f"📅 Full Schedule: {self.username}\n"
+        text_output += f"Total Posts: {len(self.posts)} | Days: {len(by_day)}\n"
+        text_output += f"Generated: {datetime.now(self.ny_tz).strftime('%Y-%m-%d %I:%M %p ET')}\n\n"
+        
+        for day_key in sorted(by_day.keys()):
+            day_posts = by_day[day_key]
+            day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%B %d, %Y (%A)')
+            
+            text_output += f"📅 {day_date} - {len(day_posts)} posts\n"
+            text_output += "-" * 60 + "\n"
+            
+            for i, post in enumerate(day_posts, 1):
+                scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
+                
+                ny_time = scheduled_time.strftime('%I:%M %p')
+                bk_time = bangkok_time.strftime('%I:%M %p')
+                filename = post['filename']
+                
+                text_output += f"{i:2}. {ny_time} ET | {bk_time} BKK\n"
+                text_output += f"    {filename}\n"
+                text_output += f"    File: ...{post['drive_file_id'][:20]}\n"
+            
+            text_output += "\n"
+        
+        return text_output
+    
     @discord.ui.button(label="View Full Schedule", style=discord.ButtonStyle.primary, emoji="📋")
     async def view_full_schedule(self, interaction: discord.Interaction, button: discord.ui.Button):
         """Show full schedule paginated"""
         await self._show_page(interaction)
+    
+    @discord.ui.button(label="Copy Schedule", style=discord.ButtonStyle.success, emoji="📋")
+    async def copy_schedule(self, interaction: discord.Interaction, button: discord.ui.Button):
+        """Generate copyable text format"""
+        await interaction.response.defer()
+        
+        text_output = self._generate_copyable_text()
+        
+        # Discord has a 2000 char limit, so chunk if needed
+        if len(text_output) <= 1900:
+            await interaction.followup.send(f"```\n{text_output}\n```")
+        else:
+            # Send in chunks
+            chunks = []
+            current_chunk = "```\n"
+            
+            for line in text_output.split('\n'):
+                if len(current_chunk) + len(line) + 10 > 1900:
+                    current_chunk += "\n```"
+                    chunks.append(current_chunk)
+                    current_chunk = "```\n"
+                current_chunk += line + "\n"
+            
+            if current_chunk != "```\n":
+                current_chunk += "```"
+                chunks.append(current_chunk)
+            
+            for chunk in chunks:
+                await interaction.followup.send(chunk)
 
 
 class AutoRepostBotV2(commands.Bot):
@@ -529,17 +597,16 @@ class AutoRepostBotV2(commands.Bot):
                     bangkok_date = bangkok_time.strftime('%b %d')
                     embed.add_field(
                         name=f"#{i} {post['filename'][:40]}",
-                        value=f"🇺🇸 NY: {ny_str} ({ny_date}) • 🇹🇭 Bangkok: {bangkok_str} ({bangkok_date})",
+                        value=f"🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})",
                         inline=False
                     )
                 
                 if len(posts) > 10:
                     embed.add_field(name="...", value=f"And {len(posts) - 10} more", inline=False)
-                    # Add View More button
-                    view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz)
-                    await interaction.response.send_message(embed=embed, view=view)
-                else:
-                    await interaction.response.send_message(embed=embed)
+                
+                # Always add buttons to view full schedule and copy
+                view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz)
+                await interaction.response.send_message(embed=embed, view=view)
             else:
                 all_posts = self.scheduling_queue.get_pending_posts()
                 if not all_posts:
@@ -621,90 +688,6 @@ class AutoRepostBotV2(commands.Bot):
                 embed.add_field(name="📊 Posted (Last 24 Hours)", value=posted_text or "No posts", inline=False)
             
             await interaction.response.send_message(embed=embed)
-        
-        @self.tree.command(name="debug_schedule", description="[DEBUG] Show detailed schedule information")
-        @app_commands.describe(username="Account username (leave empty for all)")
-        @app_commands.autocomplete(username=self.username_autocomplete)
-        async def debug_schedule(interaction: discord.Interaction, username: str = None):
-            if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
-            
-            await interaction.response.defer()
-            
-            try:
-                if username:
-                    posts = self.scheduling_queue.get_pending_by_username(username)
-                    title = f"🔍 Debug Schedule: {username}"
-                else:
-                    posts = self.scheduling_queue.get_pending_posts()
-                    title = "🔍 Debug Schedule: All Accounts"
-                
-                if not posts:
-                    await interaction.followup.send(f"No scheduled posts found{f' for {username}' if username else ''}")
-                    return
-                
-                posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
-                
-                # Group by day
-                by_day = {}
-                for post in posts_sorted:
-                    scheduled_time = datetime.fromisoformat(post['scheduled_at'])
-                    day_key = scheduled_time.strftime('%Y-%m-%d')
-                    if day_key not in by_day:
-                        by_day[day_key] = []
-                    by_day[day_key].append(post)
-                
-                embed = discord.Embed(
-                    title=title,
-                    description=f"**Total Posts:** {len(posts)}\n**Days Covered:** {len(by_day)}",
-                    color=discord.Color.orange()
-                )
-                
-                # Show ALL days and ALL posts
-                for day_key in sorted(by_day.keys()):
-                    day_posts = by_day[day_key]
-                    day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%B %d, %Y')
-                    
-                    # Show ALL posts for this day
-                    times_text = ""
-                    for post in day_posts:
-                        scheduled_time = datetime.fromisoformat(post['scheduled_at'])
-                        time_str = scheduled_time.strftime('%I:%M %p')
-                        file_id = post['drive_file_id'][:15]
-                        times_text += f"• {time_str} - File: ...{file_id}\n"
-                    
-                    # Discord embed field limit is 1024 chars
-                    # If too long, split into multiple fields
-                    if len(times_text) > 1000:
-                        chunks = []
-                        current_chunk = ""
-                        for line in times_text.split('\n'):
-                            if len(current_chunk) + len(line) + 1 > 1000:
-                                chunks.append(current_chunk)
-                                current_chunk = ""
-                            current_chunk += line + "\n"
-                        if current_chunk:
-                            chunks.append(current_chunk)
-                        
-                        for i, chunk in enumerate(chunks):
-                            field_name = f"{day_date} ({len(day_posts)} posts)" if i == 0 else f"{day_date} (continued)"
-                            embed.add_field(
-                                name=field_name,
-                                value=chunk,
-                                inline=False
-                            )
-                    else:
-                        embed.add_field(
-                            name=f"{day_date} ({len(day_posts)} posts)",
-                            value=times_text,
-                            inline=False
-                        )
-                
-                await interaction.followup.send(embed=embed)
-                
-            except Exception as e:
-                await interaction.followup.send(f"❌ Error: {str(e)}")
         
         @self.tree.command(name="debug_duplicates", description="[DEBUG] Check for duplicate file IDs in schedule")
         async def debug_duplicates(interaction: discord.Interaction):
@@ -799,107 +782,6 @@ class AutoRepostBotV2(commands.Bot):
                     )
                 
                 await interaction.followup.send(embed=embed)
-                
-            except Exception as e:
-                await interaction.followup.send(f"❌ Error: {str(e)}")
-        
-        @self.tree.command(name="copy_schedule", description="Get schedule in copyable text format")
-        @app_commands.describe(username="Account username (leave empty for all)")
-        @app_commands.autocomplete(username=self.username_autocomplete)
-        async def copy_schedule(interaction: discord.Interaction, username: str = None):
-            if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
-            
-            await interaction.response.defer()
-            
-            try:
-                if username:
-                    posts = self.scheduling_queue.get_pending_by_username(username)
-                    title = f"Schedule for {username}"
-                else:
-                    posts = self.scheduling_queue.get_pending_posts()
-                    title = "Full Schedule - All Accounts"
-                
-                if not posts:
-                    await interaction.followup.send(f"No scheduled posts found{f' for {username}' if username else ''}")
-                    return
-                
-                posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
-                
-                # Group by day
-                by_day = {}
-                for post in posts_sorted:
-                    scheduled_time = datetime.fromisoformat(post['scheduled_at'])
-                    day_key = scheduled_time.strftime('%Y-%m-%d')
-                    if day_key not in by_day:
-                        by_day[day_key] = []
-                    by_day[day_key].append(post)
-                
-                # Build summary first
-                summary = f"**{title}**\n"
-                summary += f"📊 Total Posts: {len(posts)} | Days: {len(by_day)}\n"
-                summary += f"🕐 Generated: {datetime.now(self.ny_tz).strftime('%Y-%m-%d %I:%M %p ET')}\n\n"
-                
-                # Show posts per day summary
-                summary += "**Posts per day:**\n"
-                for day_key in sorted(by_day.keys()):
-                    day_posts = by_day[day_key]
-                    day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%b %d, %Y')
-                    summary += f"• {day_date}: {len(day_posts)} posts\n"
-                
-                await interaction.followup.send(summary)
-                
-                # Build copyable text
-                text_output = f"=== {title} ===\n"
-                text_output += f"Total Posts: {len(posts)} | Days: {len(by_day)}\n"
-                text_output += f"Generated: {datetime.now(self.ny_tz).strftime('%Y-%m-%d %I:%M %p ET')}\n\n"
-                
-                for day_key in sorted(by_day.keys()):
-                    day_posts = by_day[day_key]
-                    day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%B %d, %Y (%A)')
-                    
-                    text_output += f"📅 {day_date} - {len(day_posts)} posts\n"
-                    text_output += "-" * 60 + "\n"
-                    
-                    for i, post in enumerate(day_posts, 1):
-                        scheduled_time = datetime.fromisoformat(post['scheduled_at'])
-                        bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
-                        
-                        ny_time = scheduled_time.strftime('%I:%M %p')
-                        bk_time = bangkok_time.strftime('%I:%M %p')
-                        file_id = post['drive_file_id'][:20]
-                        filename = post['filename'][:40]
-                        user = post['username']
-                        
-                        text_output += f"{i:2}. {ny_time} ET | {bk_time} BKK"
-                        if not username:
-                            text_output += f" | {user}"
-                        text_output += f"\n    {filename}\n    File: ...{file_id}\n"
-                    
-                    text_output += "\n"
-                
-                # Discord has a 2000 char limit, so chunk if needed
-                if len(text_output) <= 1900:
-                    await interaction.followup.send(f"```\n{text_output}\n```")
-                else:
-                    # Send in chunks
-                    chunks = []
-                    current_chunk = "```\n"
-                    
-                    for line in text_output.split('\n'):
-                        if len(current_chunk) + len(line) + 10 > 1900:
-                            current_chunk += "\n```"
-                            chunks.append(current_chunk)
-                            current_chunk = "```\n"
-                        current_chunk += line + "\n"
-                    
-                    if current_chunk != "```\n":
-                        current_chunk += "```"
-                        chunks.append(current_chunk)
-                    
-                    for chunk in chunks:
-                        await interaction.followup.send(chunk)
                 
             except Exception as e:
                 await interaction.followup.send(f"❌ Error: {str(e)}")
