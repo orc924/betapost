@@ -499,7 +499,7 @@ class AutoRepostBotV2(commands.Bot):
                 return
             
             accounts = self.account_manager.list_accounts()
-            scheduled_posts = len(self.scheduling_queue.get_pending_posts())
+            all_pending = self.scheduling_queue.get_pending_posts()
             
             embed = discord.Embed(
                 title="🤖 Auto-Repost Bot Status",
@@ -507,18 +507,31 @@ class AutoRepostBotV2(commands.Bot):
             )
             
             embed.add_field(name="Accounts", value=str(len(accounts)), inline=True)
-            embed.add_field(name="Scheduled Posts", value=str(scheduled_posts), inline=True)
+            embed.add_field(name="Total Scheduled", value=str(len(all_pending)), inline=True)
             embed.add_field(name="Scheduler", value="🟢 Active", inline=True)
             
             if accounts:
-                kpi_text = ""
+                # Scheduled posts per account
+                scheduled_by_account = {}
+                for post in all_pending:
+                    username = post['username']
+                    scheduled_by_account[username] = scheduled_by_account.get(username, 0) + 1
+                
+                scheduled_text = ""
+                for acc in accounts[:5]:
+                    count = scheduled_by_account.get(acc, 0)
+                    scheduled_text += f"**{acc}**: {count} scheduled\n"
+                embed.add_field(name="📅 Scheduled Posts", value=scheduled_text or "No posts scheduled", inline=False)
+                
+                # Posted in last 24h per account
+                posted_text = ""
                 for acc in accounts[:5]:
                     status = self.account_manager.get_kpi_status(acc)
                     if status:
                         total = status['total_posts']
                         limit = status['kpi_limit']
-                        kpi_text += f"**{acc}**: {total} posts (limit: {limit})\n"
-                embed.add_field(name="Posts (Last 24 Hours)", value=kpi_text or "No accounts", inline=False)
+                        posted_text += f"**{acc}**: {total} posted (limit: {limit})\n"
+                embed.add_field(name="📊 Posted (Last 24 Hours)", value=posted_text or "No posts", inline=False)
             
             await interaction.response.send_message(embed=embed)
         
