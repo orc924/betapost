@@ -40,7 +40,6 @@ def main():
     print("📋 Checking configuration...")
     
     required_vars = [
-        'GOOGLE_DRIVE_FOLDER_ID',
         'GOOGLE_CREDENTIALS_JSON',
         'OPENAI_API_KEY',
         'UPLOAD_POST_API_KEY',
