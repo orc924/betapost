@@ -102,6 +102,20 @@ class SchedulingQueue:
         else:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
+    def is_file_already_scheduled_or_posted(self, drive_file_id: str) -> bool:
+        """Check if a file ID is already in the queue with pending or posted status
+        
+        Args:
+            drive_file_id: Google Drive file ID to check
+            
+        Returns:
+            True if file is already scheduled/posted, False otherwise
+        """
+        for post in self.queue:
+            if post['drive_file_id'] == drive_file_id and post['status'] in ['pending', 'posted']:
+                return True
+        return False
+    
     def schedule_posts(self, username: str, drive_file_ids: List[str], filenames: List[str], remaining_kpi: Optional[int] = None) -> List[Dict]:
         """Schedule multiple posts with randomized times
         

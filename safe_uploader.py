@@ -109,6 +109,81 @@ class SafeMultiPlatformUploader:
         self.logger.info(f"Adding random delay: {delay:.1f} seconds")
         time.sleep(delay)
     
+    def check_upload_status(self, request_id: str, max_attempts: int = 20, wait_seconds: int = 10) -> Dict:
+        """Check status of a background upload using request_id
+        
+        Args:
+            request_id: The request ID from the background upload
+            max_attempts: Maximum number of status checks (default 20 = ~3 minutes)
+            wait_seconds: Seconds to wait between checks
+            
+        Returns:
+            Dict with status information including success/failure and platform URLs
+        """
+        url = f"{self.base_url}/api/uploadposts/status"
+        headers = {'Authorization': f'Apikey {self.api_key}'}
+        
+        for attempt in range(max_attempts):
+            try:
+                self.logger.info(f"Checking upload status (attempt {attempt + 1}/{max_attempts})...")
+                
+                response = requests.get(
+                    url,
+                    headers=headers,
+                    params={'request_id': request_id},
+                    timeout=30
+                )
+                
+                if response.status_code != 200:
+                    self.logger.error(f"Status check failed: {response.status_code}")
+                    return {'success': False, 'error': f'Status check failed: {response.status_code}'}
+                
+                status_data = response.json()
+                self.logger.info(f"Status response: {status_data}")
+                
+                # Check if completed
+                status = status_data.get('status', '').lower()
+                
+                if status == 'completed':
+                    self.logger.info("Upload completed successfully!")
+                    return {
+                        'success': True,
+                        'status': 'completed',
+                        'results': status_data.get('results', {}),
+                        'platform_urls': status_data.get('results', {})
+                    }
+                elif status == 'failed':
+                    self.logger.error(f"Upload failed: {status_data.get('error', 'Unknown error')}")
+                    return {
+                        'success': False,
+                        'status': 'failed',
+                        'error': status_data.get('error', 'Upload failed')
+                    }
+                elif status in ['pending', 'processing', 'uploading']:
+                    # Still processing, wait and retry
+                    self.logger.info(f"Upload still {status}, waiting {wait_seconds} seconds...")
+                    time.sleep(wait_seconds)
+                    continue
+                else:
+                    # Unknown status
+                    self.logger.warning(f"Unknown status: {status}")
+                    time.sleep(wait_seconds)
+                    continue
+                    
+            except Exception as e:
+                self.logger.error(f"Error checking status: {e}")
+                if attempt < max_attempts - 1:
+                    time.sleep(wait_seconds)
+                    continue
+                return {'success': False, 'error': f'Status check error: {str(e)}'}
+        
+        # Timeout
+        self.logger.error(f"Upload status check timed out after {max_attempts} attempts")
+        return {
+            'success': False,
+            'error': f'Upload status check timed out after {max_attempts * wait_seconds} seconds'
+        }
+    
     def upload_video(
         self,
         video_path: str,
@@ -196,14 +271,43 @@ class SafeMultiPlatformUploader:
             response.raise_for_status()
             result_data = response.json()
             
-            self.logger.info(f"Upload successful: {result_data}")
+            self.logger.info(f"Upload API response: {result_data}")
             
-            result = {
-                'success': True,
-                'platforms': allowed_platforms,
-                'skipped_platforms': skipped_platforms,
-                'response': result_data
-            }
+            # Check if upload was moved to background (has request_id)
+            request_id = result_data.get('request_id')
+            
+            if request_id:
+                self.logger.info(f"Upload sent to background, checking status with request_id: {request_id}")
+                
+                # Poll for actual upload status
+                status_result = self.check_upload_status(request_id)
+                
+                if not status_result.get('success'):
+                    # Upload failed
+                    self.logger.error(f"Background upload failed: {status_result.get('error')}")
+                    return {
+                        'success': False,
+                        'error': status_result.get('error', 'Background upload failed'),
+                        'platforms': allowed_platforms,
+                        'skipped_platforms': skipped_platforms
+                    }
+                
+                # Upload succeeded, use the results from status check
+                result = {
+                    'success': True,
+                    'platforms': allowed_platforms,
+                    'skipped_platforms': skipped_platforms,
+                    'response': status_result.get('results', {}),
+                    'platform_urls': status_result.get('platform_urls', {})
+                }
+            else:
+                # Synchronous upload completed immediately
+                result = {
+                    'success': True,
+                    'platforms': allowed_platforms,
+                    'skipped_platforms': skipped_platforms,
+                    'response': result_data
+                }
             
             self._record_post(allowed_platforms, video_path, result)
             

@@ -1,0 +1,208 @@
+2025-10-06 03:15:46.55
+bbfc4ee7
+User
+2025-10-05 20:15:46,558 - discord.client - WARNING - PyNaCl is not installed, voice will NOT be supported
+2025-10-06 03:15:46.56
+bbfc4ee7
+User
+2025-10-05 20:15:46,567 - googleapiclient.discovery_cache - INFO - file_cache is only supported with oauth2client<4.0.0
+2025-10-06 03:15:46.73
+bbfc4ee7
+User
+2025-10-05 20:15:46,731 - GoogleDriveMonitor - INFO - Successfully authenticated with Google Drive
+2025-10-06 03:15:47.12
+bbfc4ee7
+User
+[2025-10-05 20:15:47] [INFO ] discord.client: logging in using static token
+2025-10-06 03:15:47.12
+bbfc4ee7
+User
+2025-10-05 20:15:47,129 - discord.client - INFO - logging in using static token
+2025-10-06 03:15:47.64
+bbfc4ee7
+User
+2025-10-05 20:15:47,643 - AutoRepostBotV2 - INFO - Slash commands synced with Discord
+2025-10-06 03:15:47.89
+bbfc4ee7
+User
+[2025-10-05 20:15:47] [INFO ] discord.gateway: Shard ID None has connected to Gateway (Session ID: 9afa2a883ec394be19a083f1ccc99372).
+2025-10-06 03:15:47.89
+bbfc4ee7
+User
+2025-10-05 20:15:47,892 - discord.gateway - INFO - Shard ID None has connected to Gateway (Session ID: 9afa2a883ec394be19a083f1ccc99372).
+2025-10-06 03:15:49.90
+bbfc4ee7
+User
+2025-10-05 20:15:49,905 - AutoRepostBotV2 - INFO - Bot logged in as Auto Post
+2025-10-06 03:15:50.19
+bbfc4ee7
+User
+2025-10-05 20:15:50,193 - AutoRepostBotV2 - INFO - Sent startup notification to postings
+2025-10-06 03:16:23.90
+bbfc4ee7
+System
+an open port was not detected
+2025-10-06 03:19:48.92
+5444e7e8
+System
+starting up user application
+2025-10-06 03:19:48.93
+5444e7e8
+System
+forwarding local port 8080 to external port 80 (mapped as 1104)
+2025-10-06 03:20:11.32
+5444e7e8
+User
+2025-10-05 20:20:11,327 - discord.client - WARNING - PyNaCl is not installed, voice will NOT be supported
+2025-10-06 03:20:11.34
+5444e7e8
+User
+2025-10-05 20:20:11,340 - googleapiclient.discovery_cache - INFO - file_cache is only supported with oauth2client<4.0.0
+2025-10-06 03:20:11.53
+5444e7e8
+User
+2025-10-05 20:20:11,529 - GoogleDriveMonitor - INFO - Successfully authenticated with Google Drive
+2025-10-06 03:20:11.81
+5444e7e8
+User
+[2025-10-05 20:20:11] [INFO ] discord.client: logging in using static token
+2025-10-06 03:20:11.81
+5444e7e8
+User
+2025-10-05 20:20:11,819 - discord.client - INFO - logging in using static token
+2025-10-06 03:20:12.59
+5444e7e8
+User
+2025-10-05 20:20:12,589 - AutoRepostBotV2 - INFO - Slash commands synced with Discord
+2025-10-06 03:20:12.86
+5444e7e8
+User
+[2025-10-05 20:20:12] [INFO ] discord.gateway: Shard ID None has connected to Gateway (Session ID: 78bf348cb9903e4112b9ebd226bb1f1d).
+2025-10-06 03:20:12.86
+5444e7e8
+User
+2025-10-05 20:20:12,866 - discord.gateway - INFO - Shard ID None has connected to Gateway (Session ID: 78bf348cb9903e4112b9ebd226bb1f1d).
+2025-10-06 03:20:14.87
+5444e7e8
+User
+2025-10-05 20:20:14,872 - AutoRepostBotV2 - INFO - Bot logged in as Auto Post
+2025-10-06 03:20:15.10
+5444e7e8
+User
+2025-10-05 20:20:15,100 - AutoRepostBotV2 - INFO - Sent startup notification to postings
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,613 - AutoRepostBotV2 - INFO - Scheduling for kreatorflow: 51 videos, 3 slots available today (7 already scheduled)
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,613 - SchedulingQueue - INFO - Continuing schedule from last post at 11:18 PM + 35 min
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,617 - SchedulingQueue - INFO - Scheduled 10 posts for Oct 06
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,618 - SchedulingQueue - INFO - Scheduled 10 posts for Oct 07
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,618 - SchedulingQueue - INFO - Scheduled 10 posts for Oct 08
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,618 - SchedulingQueue - INFO - Scheduled 10 posts for Oct 09
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,618 - SchedulingQueue - INFO - Scheduled 8 posts for Oct 10
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,619 - SchedulingQueue - INFO - Scheduled post for kreatorflow (today): KF-JohnP-Extra-12.mp4 at 11:53 PM UTC-04:00
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,619 - SchedulingQueue - INFO - Scheduled post for kreatorflow (today): KF-Como-Extra-20.mp4 at 11:56 PM UTC-04:00
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,619 - SchedulingQueue - INFO - Scheduled post for kreatorflow (today): KF-JohnP-Extra-04.mp4 at 11:59 PM UTC-04:00
+2025-10-06 03:24:46.61
+5444e7e8
+User
+2025-10-05 20:24:46,619 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-Extra-01.mp4 at 09:00 AM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,620 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-02-03-2.mp4 at 11:05 AM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,620 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-02-03-1.mp4 at 12:30 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,620 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-01-1.mp4 at 02:13 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,620 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-01-4.mp4 at 03:05 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,621 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-02-03-3.mp4 at 05:14 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,621 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-02-01.mp4 at 06:25 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,622 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-10-01-5.mp4 at 08:14 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,622 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-09-29-JohnP-03.mp4 at 09:12 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,622 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 06): KF-JohnP-09-30-01.mp4 at 10:45 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,622 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-10-01-2.mp4 at 09:00 AM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,623 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-10-01-3.mp4 at 10:53 AM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,623 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-09-30-03.mp4 at 12:23 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,623 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-09-29-JohnP-02-2.mp4 at 01:35 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,623 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-09-30-03-2.mp4 at 03:28 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,623 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-09-29-01.mp4 at 04:59 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,624 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-09-29-JohnP-02-1.mp4 at 06:27 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,624 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-09-30-02.mp4 at 07:51 PM UTC-04:00
+2025-10-06 03:24:46.62
+5444e7e8
+User
+2025-10-05 20:24:46,624 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 07): KF-JohnP-09-19-03.mp4 at 09:11 PM UTC-04:00
