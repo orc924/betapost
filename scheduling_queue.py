@@ -147,18 +147,43 @@ class SchedulingQueue:
         # If there are remaining posts, schedule them across multiple days
         remaining_posts = num_posts - posts_for_today
         if remaining_posts > 0 and kpi_limit is not None and kpi_limit > 0:
-            # Schedule remaining posts across multiple days (10 per day based on KPI)
-            current_day = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
-            posts_scheduled = 0
+            # Check if "today's" posts spill into tomorrow (after midnight)
+            midnight_tonight = first_slot.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
             
+            # Count how many of the "today" posts actually land tomorrow
+            posts_in_tomorrow = sum(1 for t in today_times if t >= midnight_tonight)
+            
+            # Start multi-day scheduling from tomorrow
+            tomorrow_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            
+            # If some "today" posts spilled into tomorrow, fill up tomorrow to reach kpi_limit
+            if posts_in_tomorrow > 0 and posts_in_tomorrow < kpi_limit:
+                # Fill tomorrow to reach kpi_limit
+                posts_needed_for_tomorrow = kpi_limit - posts_in_tomorrow
+                posts_for_tomorrow = min(posts_needed_for_tomorrow, remaining_posts)
+                
+                tomorrow_times = self._generate_schedule_times_from_start(posts_for_tomorrow, tomorrow_9am)
+                all_times.extend(tomorrow_times)
+                remaining_posts -= posts_for_tomorrow
+                
+                self.logger.info(f"Scheduled {posts_for_tomorrow} more posts for tomorrow to reach {kpi_limit} total")
+                
+                # Start from day after tomorrow for remaining posts
+                current_day = tomorrow_9am + timedelta(days=1)
+            else:
+                # No spillover or tomorrow is full, start from tomorrow
+                current_day = tomorrow_9am
+            
+            # Schedule remaining posts across subsequent days
+            posts_scheduled = 0
             while posts_scheduled < remaining_posts:
                 posts_for_this_day = min(kpi_limit, remaining_posts - posts_scheduled)
                 day_times = self._generate_schedule_times_from_start(posts_for_this_day, current_day)
                 all_times.extend(day_times)
                 posts_scheduled += posts_for_this_day
-                current_day += timedelta(days=1)
                 
                 self.logger.info(f"Scheduled {posts_for_this_day} posts for {current_day.strftime('%b %d')}")
+                current_day += timedelta(days=1)
         elif remaining_posts > 0:
             # No KPI limit, schedule all remaining for tomorrow
             tomorrow_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
