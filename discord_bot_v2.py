@@ -33,9 +33,8 @@ class ScheduleView(View):
         self.current_page = 0
         self.items_per_page = 15
     
-    @discord.ui.button(label="View Full Schedule", style=discord.ButtonStyle.primary, emoji="📋")
-    async def view_full_schedule(self, interaction: discord.Interaction, button: discord.ui.Button):
-        """Show full schedule paginated"""
+    async def _show_page(self, interaction: discord.Interaction):
+        """Show current page of schedule"""
         total_pages = (len(self.posts) + self.items_per_page - 1) // self.items_per_page
         start_idx = self.current_page * self.items_per_page
         end_idx = start_idx + self.items_per_page
@@ -65,23 +64,28 @@ class ScheduleView(View):
         view = View(timeout=300)
         if self.current_page > 0:
             prev_button = Button(label="◀ Previous", style=discord.ButtonStyle.secondary)
-            prev_button.callback = self._previous_page_callback
+            prev_button.callback = lambda i: self._previous_page(i)
             view.add_item(prev_button)
         
         if self.current_page < total_pages - 1:
             next_button = Button(label="Next ▶", style=discord.ButtonStyle.secondary)
-            next_button.callback = self._next_page_callback
+            next_button.callback = lambda i: self._next_page(i)
             view.add_item(next_button)
         
         await interaction.response.edit_message(embed=embed, view=view)
     
-    async def _previous_page_callback(self, interaction: discord.Interaction):
+    async def _previous_page(self, interaction: discord.Interaction):
         self.current_page -= 1
-        await self.view_full_schedule(interaction, None)
+        await self._show_page(interaction)
     
-    async def _next_page_callback(self, interaction: discord.Interaction):
+    async def _next_page(self, interaction: discord.Interaction):
         self.current_page += 1
-        await self.view_full_schedule(interaction, None)
+        await self._show_page(interaction)
+    
+    @discord.ui.button(label="View Full Schedule", style=discord.ButtonStyle.primary, emoji="📋")
+    async def view_full_schedule(self, interaction: discord.Interaction, button: discord.ui.Button):
+        """Show full schedule paginated"""
+        await self._show_page(interaction)
 
 
 class AutoRepostBotV2(commands.Bot):
