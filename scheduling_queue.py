@@ -53,9 +53,8 @@ class SchedulingQueue:
         
         schedule_times = []
         
-        end_of_day = start_time.replace(hour=1, minute=0, second=0, microsecond=0)
-        if start_time.hour >= 1:
-            end_of_day += timedelta(days=1)
+        # End of day is midnight (00:00) of the next calendar day
+        end_of_day = start_time.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
         
         time_until_end = (end_of_day - start_time).total_seconds() / 3600
         
@@ -93,9 +92,10 @@ class SchedulingQueue:
             minutes_delay = random.randint(30, 60)
             first_slot = now_ny + timedelta(minutes=minutes_delay)
             
-            cutoff_1am = now_ny.replace(hour=1, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            # Cutoff is midnight of next day
+            cutoff_midnight = now_ny.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
             
-            if first_slot >= cutoff_1am:
+            if first_slot >= cutoff_midnight:
                 first_slot = now_ny.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
             
             return first_slot
@@ -174,8 +174,8 @@ class SchedulingQueue:
             
             scheduled_time = all_times[i]
             
-            # Determine which day this post belongs to
-            today_cutoff = first_slot.replace(hour=1, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            # Determine which day this post belongs to (using midnight as boundary)
+            today_cutoff = first_slot.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
             if scheduled_time < today_cutoff:
                 scheduled_for_day = 'today'
             else:
@@ -232,9 +232,8 @@ class SchedulingQueue:
         to avoid bunching when the daily limit is reached
         """
         now_ny = datetime.now(self.ny_tz)
-        today_start = now_ny.replace(hour=1, minute=0, second=0, microsecond=0)
-        if now_ny.hour < 1:
-            today_start -= timedelta(days=1)
+        # Today starts at midnight (00:00)
+        today_start = now_ny.replace(hour=0, minute=0, second=0, microsecond=0)
         
         tomorrow_start = today_start + timedelta(days=1)
         
