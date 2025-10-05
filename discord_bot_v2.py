@@ -801,14 +801,20 @@ class AutoRepostBotV2(commands.Bot):
                     username = post['username']
                     file_id = post['drive_file_id']
                     filename = post['filename']
+                    post_id = post['id']
+                    
+                    # CRITICAL: Mark as processing IMMEDIATELY to prevent race conditions
+                    # If this post takes >60 seconds to process, the next scheduler loop
+                    # iteration won't pick it up again
+                    self.scheduling_queue.mark_as_processing(post_id)
                     
                     account = self.account_manager.get_account(username)
                     if not account:
-                        self.scheduling_queue.mark_as_failed(post['id'], "Account not found")
+                        self.scheduling_queue.mark_as_failed(post_id, "Account not found")
                         continue
                     
                     if not self.account_manager.can_post(username):
-                        self.scheduling_queue.mark_as_failed(post['id'], "KPI limit reached")
+                        self.scheduling_queue.mark_as_failed(post_id, "KPI limit reached")
                         if self.notification_channel:
                             await self.notification_channel.send(
                                 f"⚠️ Skipped scheduled post for **{username}** - KPI limit reached"
@@ -831,7 +837,7 @@ class AutoRepostBotV2(commands.Bot):
                         video_path
                     )
                     if not success:
-                        self.scheduling_queue.mark_as_failed(post['id'], "Download failed")
+                        self.scheduling_queue.mark_as_failed(post_id, "Download failed")
                         continue
                     
                     captions = await loop.run_in_executor(
@@ -849,7 +855,7 @@ class AutoRepostBotV2(commands.Bot):
                     )
                     
                     if result['success']:
-                        self.scheduling_queue.mark_as_posted(post['id'])
+                        self.scheduling_queue.mark_as_posted(post_id)
                         self.account_manager.record_post(username, result['platforms'])
                         
                         if self.notification_channel:
@@ -886,7 +892,7 @@ class AutoRepostBotV2(commands.Bot):
                                 posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
                                 self.drive_monitor.move_file_to_folder(file_id, posted_folder_id)
                     else:
-                        self.scheduling_queue.mark_as_failed(post['id'], result.get('error', 'Unknown error'))
+                        self.scheduling_queue.mark_as_failed(post_id, result.get('error', 'Unknown error'))
                     
                     try:
                         os.remove(video_path)
@@ -895,7 +901,7 @@ class AutoRepostBotV2(commands.Bot):
                     
                 except Exception as e:
                     self.logger.error(f"Error processing scheduled post: {e}")
-                    self.scheduling_queue.mark_as_failed(post['id'], str(e))
+                    self.scheduling_queue.mark_as_failed(post_id, str(e))
                 
         except Exception as e:
             self.logger.error(f"Error in scheduler loop: {e}")

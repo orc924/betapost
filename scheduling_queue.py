@@ -342,6 +342,21 @@ class SchedulingQueue:
         
         return due_posts
     
+    def mark_as_processing(self, post_id: str):
+        """Mark a scheduled post as currently being processed
+        
+        This prevents race conditions where multiple scheduler iterations
+        pick up the same post if processing takes longer than the loop interval.
+        """
+        for post in self.queue:
+            if post['id'] == post_id:
+                post['status'] = 'processing'
+                post['processing_started_at'] = datetime.now(self.ny_tz).isoformat()
+                self._save_queue()
+                self.logger.info(f"Marked post {post_id} as processing")
+                return True
+        return False
+    
     def get_user_scheduled_posts(self, username: str) -> List[Dict]:
         """Get scheduled posts for a specific user"""
         return [post for post in self.queue if post['username'] == username and post['status'] == 'pending']

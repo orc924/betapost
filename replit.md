@@ -191,6 +191,20 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes
 
+### October 5, 2025 - CRITICAL: Fixed Duplicate Notification Race Condition
+- **Problem discovered**: Scheduler loop runs every 60 seconds, but video processing (download + caption + upload) takes 90-150 seconds
+  - If a post took >60 seconds to process, the next scheduler iteration would pick up the same "pending" post again
+  - This caused duplicate Discord notifications (but actual uploads were not duplicated - Upload-Post.com prevented that)
+  - User observed: Same video notification sent twice for kreatorflow account
+- **Root cause**: Posts were only marked as "posted" AFTER upload completed (line 852 in discord_bot_v2.py)
+  - Gap between scheduler picking up post and marking it complete allowed race condition
+- **Fix implemented**: Added `mark_as_processing()` method to immediately change status when post is picked up
+  - New status flow: pending → processing → posted/failed
+  - Status changed to "processing" BEFORE download starts (line 812)
+  - Prevents subsequent scheduler iterations from re-processing same post
+  - Added `processing_started_at` timestamp for debugging
+- **Testing**: Bot restarted with fix active, no duplicates expected going forward
+
 ### October 5, 2025 - Per-Platform KPI System
 - **Per-platform KPI tracking**: KPI limits now apply separately to each platform
   - Setting KPI to 10 means: 10 TikTok posts + 10 YouTube posts + 10 Instagram posts (30 total)
