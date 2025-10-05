@@ -65,7 +65,7 @@
     "posted_at": null,
     "scheduled_for_day": "today",
     "error": "Daily limits reached for all platforms",
-    "failed_at": "2025-10-05T15:23:44.174331-04:00"
+    "failed_at": "2025-10-05T15:32:23.872575-04:00"
   },
   {
     "id": "bdbb978f-9ce3-47b5-b763-eb6703e6fe9b",
@@ -108,6 +108,83 @@
     "scheduled_at": "2025-10-06T00:51:06.842083-04:00",
     "status": "pending",
     "created_at": "2025-10-05T15:07:45.493311-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "2d5bbaa0-0325-4239-9b42-fa17f18174ac",
+    "username": "kreatorflow",
+    "drive_file_id": "1NYpdobfGSboqfxmc5SxiIdzmHBICUUqc",
+    "filename": "19700121_1541_68dc636024488191b85c6e827d12fddd.mp4",
+    "scheduled_at": "2025-10-05T15:22:43.991546-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.991714-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "cbc1a460-84b7-4226-94c6-478048e82c7e",
+    "username": "kreatorflow",
+    "drive_file_id": "1CQ28pBAApuMniePDJrrShcL-9p-aOj3M",
+    "filename": "19700121_1543_68de377696d881919a94c028d8c6f5b8.mp4",
+    "scheduled_at": "2025-10-05T17:13:20.992754-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.992056-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "84f9d228-ac60-4097-ad70-2b8a3f6148e9",
+    "username": "kreatorflow",
+    "drive_file_id": "19_zH9zykl5-9tZhpAKbr5XjaJdvlAoYT",
+    "filename": "19700121_1546_68e0c1751a5c8191b189cd97cbaecc8e.mp4",
+    "scheduled_at": "2025-10-05T18:17:33.993961-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.992224-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "d96dde0e-9265-4de1-aeb7-334a9b9352d7",
+    "username": "kreatorflow",
+    "drive_file_id": "1mQNpTfochWLRW4sTeVibg6o8M1hnwmIl",
+    "filename": "20251005_1536_01k6sqjkb3epqa628fymdggsbm.mp4",
+    "scheduled_at": "2025-10-05T19:56:43.995169-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.992355-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "c2b1e87b-a29f-4929-a18a-4914bcd6c2ee",
+    "username": "kreatorflow",
+    "drive_file_id": "1QcbZSaV-xJ_OuYmoXWh7noWe-BJixPKD",
+    "filename": "19700121_1544_68df45953a10819185833fd7cf1d9464.mp4",
+    "scheduled_at": "2025-10-05T21:03:55.996377-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.993096-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "eff9acab-211c-4767-a151-6269d2c8d3e0",
+    "username": "kreatorflow",
+    "drive_file_id": "1foAlhysxsWftABjLgi6ks1GUeX1hwPzI",
+    "filename": "20251004_1452_01k6q2xas1fy4at130j50zbhc6.mp4",
+    "scheduled_at": "2025-10-05T22:22:00.997585-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.993343-04:00",
+    "posted_at": null,
+    "scheduled_for_day": "today"
+  },
+  {
+    "id": "eedd7afc-2c1c-4573-af63-180d533499e3",
+    "username": "kreatorflow",
+    "drive_file_id": "1zkcGyM4J8Zc2rB7PW8kWi5FkKb_543JA",
+    "filename": "20251004_1453_01k6q34p46f64smh7k8s4sgyen.mp4",
+    "scheduled_at": "2025-10-06T00:04:31.998792-04:00",
+    "status": "pending",
+    "created_at": "2025-10-05T14:30:43.993525-04:00",
     "posted_at": null,
     "scheduled_for_day": "today"
   }
