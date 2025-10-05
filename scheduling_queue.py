@@ -271,6 +271,25 @@ class SchedulingQueue:
                 break
             
             scheduled_time = all_times[i]
+            scheduled_time_str = scheduled_time.isoformat()
+            
+            # CRITICAL: Check for time slot collision - prevent multiple posts at exact same time
+            # Each post goes to all platforms, so 2 posts at same time = double posting to all platforms
+            time_collision = False
+            for existing_post in self.queue:
+                if (existing_post['username'] == username and 
+                    existing_post['status'] == 'pending' and 
+                    existing_post['scheduled_at'] == scheduled_time_str):
+                    self.logger.warning(
+                        f"⚠️ Time slot collision detected: {username} already has post at {scheduled_time.strftime('%I:%M %p %Z')}"
+                    )
+                    time_collision = True
+                    break
+            
+            if time_collision:
+                # Skip this post and try next time slot
+                self.logger.info(f"Skipping {filename} due to time collision, will use next available slot")
+                continue
             
             # Determine which day this post belongs to (using midnight as boundary)
             today_cutoff = first_slot.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
@@ -286,7 +305,7 @@ class SchedulingQueue:
                 'username': username,
                 'drive_file_id': file_id,
                 'filename': filename,
-                'scheduled_at': scheduled_time.isoformat(),
+                'scheduled_at': scheduled_time_str,
                 'status': 'pending',
                 'created_at': datetime.now(self.ny_tz).isoformat(),
                 'posted_at': None,
