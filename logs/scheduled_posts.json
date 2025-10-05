@@ -27,9 +27,9 @@
     "drive_file_id": "1wfgTAhTNNeTfu3BXT2ZZ0AWJE2US_5BM",
     "filename": "20251005_1536_01k6sqk7kef7382r810fqhfcc4.mp4",
     "scheduled_at": "2025-10-05T18:09:35.104992-04:00",
-    "status": "pending",
+    "status": "posted",
     "created_at": "2025-10-05T12:12:01.842396-04:00",
-    "posted_at": null,
+    "posted_at": "2025-10-05T18:11:12.046064-04:00",
     "scheduled_for_day": "today"
   },
   {
@@ -115,9 +115,9 @@
     "drive_file_id": "1CQ28pBAApuMniePDJrrShcL-9p-aOj3M",
     "filename": "19700121_1543_68de377696d881919a94c028d8c6f5b8.mp4",
     "scheduled_at": "2025-10-05T18:10:01.815751-04:00",
-    "status": "pending",
+    "status": "posted",
     "created_at": "2025-10-05T16:13:51.788587-04:00",
-    "posted_at": null,
+    "posted_at": "2025-10-05T18:12:36.309816-04:00",
     "scheduled_for_day": "today"
   },
   {
