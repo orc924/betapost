@@ -788,6 +788,93 @@ class AutoRepostBotV2(commands.Bot):
             except Exception as e:
                 await interaction.followup.send(f"❌ Error: {str(e)}")
         
+        @self.tree.command(name="copy_schedule", description="Get schedule in copyable text format")
+        @app_commands.describe(username="Account username (leave empty for all)")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def copy_schedule(interaction: discord.Interaction, username: str = None):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                if username:
+                    posts = self.scheduling_queue.get_pending_by_username(username)
+                    title = f"Schedule for {username}"
+                else:
+                    posts = self.scheduling_queue.get_pending_posts()
+                    title = "Full Schedule - All Accounts"
+                
+                if not posts:
+                    await interaction.followup.send(f"No scheduled posts found{f' for {username}' if username else ''}")
+                    return
+                
+                posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
+                
+                # Group by day
+                by_day = {}
+                for post in posts_sorted:
+                    scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                    day_key = scheduled_time.strftime('%Y-%m-%d')
+                    if day_key not in by_day:
+                        by_day[day_key] = []
+                    by_day[day_key].append(post)
+                
+                # Build copyable text
+                text_output = f"=== {title} ===\n"
+                text_output += f"Total Posts: {len(posts)} | Days: {len(by_day)}\n"
+                text_output += f"Generated: {datetime.now(self.ny_tz).strftime('%Y-%m-%d %I:%M %p ET')}\n\n"
+                
+                for day_key in sorted(by_day.keys()):
+                    day_posts = by_day[day_key]
+                    day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%B %d, %Y (%A)')
+                    
+                    text_output += f"📅 {day_date} - {len(day_posts)} posts\n"
+                    text_output += "-" * 60 + "\n"
+                    
+                    for i, post in enumerate(day_posts, 1):
+                        scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                        bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
+                        
+                        ny_time = scheduled_time.strftime('%I:%M %p')
+                        bk_time = bangkok_time.strftime('%I:%M %p')
+                        file_id = post['drive_file_id'][:20]
+                        filename = post['filename'][:40]
+                        user = post['username']
+                        
+                        text_output += f"{i:2}. {ny_time} ET | {bk_time} BKK"
+                        if not username:
+                            text_output += f" | {user}"
+                        text_output += f"\n    {filename}\n    File: ...{file_id}\n"
+                    
+                    text_output += "\n"
+                
+                # Discord has a 2000 char limit, so chunk if needed
+                if len(text_output) <= 1900:
+                    await interaction.followup.send(f"```\n{text_output}\n```")
+                else:
+                    # Send in chunks
+                    chunks = []
+                    current_chunk = "```\n"
+                    
+                    for line in text_output.split('\n'):
+                        if len(current_chunk) + len(line) + 10 > 1900:
+                            current_chunk += "\n```"
+                            chunks.append(current_chunk)
+                            current_chunk = "```\n"
+                        current_chunk += line + "\n"
+                    
+                    if current_chunk != "```\n":
+                        current_chunk += "```"
+                        chunks.append(current_chunk)
+                    
+                    for chunk in chunks:
+                        await interaction.followup.send(chunk)
+                
+            except Exception as e:
+                await interaction.followup.send(f"❌ Error: {str(e)}")
+        
         await self.tree.sync()
         self.logger.info("Slash commands synced with Discord")
     
