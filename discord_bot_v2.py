@@ -9,6 +9,7 @@ import asyncio
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
+from discord.ui import View, Button
 from typing import Dict, List, Optional
 from datetime import datetime
 import pytz
@@ -18,6 +19,69 @@ from ai_caption_generator import AICaptionGenerator
 from safe_uploader import SafeMultiPlatformUploader
 from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
+
+
+class ScheduleView(View):
+    """View with button to see full schedule"""
+    
+    def __init__(self, posts: List[Dict], username: str, ny_tz, bangkok_tz):
+        super().__init__(timeout=300)  # 5 minute timeout
+        self.posts = sorted(posts, key=lambda p: p['scheduled_at'])
+        self.username = username
+        self.ny_tz = ny_tz
+        self.bangkok_tz = bangkok_tz
+        self.current_page = 0
+        self.items_per_page = 15
+    
+    @discord.ui.button(label="View Full Schedule", style=discord.ButtonStyle.primary, emoji="📋")
+    async def view_full_schedule(self, interaction: discord.Interaction, button: discord.ui.Button):
+        """Show full schedule paginated"""
+        total_pages = (len(self.posts) + self.items_per_page - 1) // self.items_per_page
+        start_idx = self.current_page * self.items_per_page
+        end_idx = start_idx + self.items_per_page
+        page_posts = self.posts[start_idx:end_idx]
+        
+        embed = discord.Embed(
+            title=f"📅 Full Schedule: {self.username}",
+            description=f"Page {self.current_page + 1}/{total_pages} • {len(self.posts)} total posts",
+            color=discord.Color.blue()
+        )
+        
+        for i, post in enumerate(page_posts, start_idx + 1):
+            scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+            bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
+            filename = post['filename'][:50]
+            
+            ny_str = scheduled_time.strftime('%I:%M %p (%b %d)')
+            bangkok_str = bangkok_time.strftime('%I:%M %p (%b %d)')
+            
+            embed.add_field(
+                name=f"#{i} {filename}",
+                value=f"🇺🇸 {ny_str} • 🇹🇭 {bangkok_str}",
+                inline=False
+            )
+        
+        # Update view buttons based on page
+        view = View(timeout=300)
+        if self.current_page > 0:
+            prev_button = Button(label="◀ Previous", style=discord.ButtonStyle.secondary)
+            prev_button.callback = self._previous_page_callback
+            view.add_item(prev_button)
+        
+        if self.current_page < total_pages - 1:
+            next_button = Button(label="Next ▶", style=discord.ButtonStyle.secondary)
+            next_button.callback = self._next_page_callback
+            view.add_item(next_button)
+        
+        await interaction.response.edit_message(embed=embed, view=view)
+    
+    async def _previous_page_callback(self, interaction: discord.Interaction):
+        self.current_page -= 1
+        await self.view_full_schedule(interaction, None)
+    
+    async def _next_page_callback(self, interaction: discord.Interaction):
+        self.current_page += 1
+        await self.view_full_schedule(interaction, None)
 
 
 class AutoRepostBotV2(commands.Bot):

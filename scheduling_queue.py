@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import pytz
 import random
 import uuid
+from account_manager import AccountManager
 
 
 class SchedulingQueue:
@@ -129,19 +130,40 @@ class SchedulingQueue:
             # No existing posts, use default first slot logic
             first_slot = self._get_first_slot_time()
         
+        # Get KPI limit for multi-day scheduling
+        account_manager = AccountManager()
+        account = account_manager.get_account(username)
+        kpi_limit = account.get('kpi_limit') if account else None
+        
+        # Calculate how many posts can fit today
         posts_for_today = num_posts
         if remaining_kpi is not None:
             posts_for_today = min(num_posts, remaining_kpi)
         
+        # Generate today's schedule
         today_times = self._generate_schedule_times_from_start(posts_for_today, first_slot)
+        all_times = today_times
         
-        tomorrow_times = []
-        if posts_for_today < num_posts:
+        # If there are remaining posts, schedule them across multiple days
+        remaining_posts = num_posts - posts_for_today
+        if remaining_posts > 0 and kpi_limit is not None and kpi_limit > 0:
+            # Schedule remaining posts across multiple days (10 per day based on KPI)
+            current_day = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            posts_scheduled = 0
+            
+            while posts_scheduled < remaining_posts:
+                posts_for_this_day = min(kpi_limit, remaining_posts - posts_scheduled)
+                day_times = self._generate_schedule_times_from_start(posts_for_this_day, current_day)
+                all_times.extend(day_times)
+                posts_scheduled += posts_for_this_day
+                current_day += timedelta(days=1)
+                
+                self.logger.info(f"Scheduled {posts_for_this_day} posts for {current_day.strftime('%b %d')}")
+        elif remaining_posts > 0:
+            # No KPI limit, schedule all remaining for tomorrow
             tomorrow_9am = first_slot.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
-            tomorrow_count = num_posts - posts_for_today
-            tomorrow_times = self._generate_schedule_times_from_start(tomorrow_count, tomorrow_9am)
-        
-        all_times = today_times + tomorrow_times
+            tomorrow_times = self._generate_schedule_times_from_start(remaining_posts, tomorrow_9am)
+            all_times.extend(tomorrow_times)
         
         scheduled_posts = []
         
@@ -152,6 +174,15 @@ class SchedulingQueue:
             
             scheduled_time = all_times[i]
             
+            # Determine which day this post belongs to
+            today_cutoff = first_slot.replace(hour=1, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            if scheduled_time < today_cutoff:
+                scheduled_for_day = 'today'
+            else:
+                # Calculate which day based on the scheduled time
+                days_from_now = (scheduled_time.date() - datetime.now(self.ny_tz).date()).days
+                scheduled_for_day = f'day_{days_from_now}' if days_from_now > 1 else 'tomorrow'
+            
             post = {
                 'id': str(uuid.uuid4()),
                 'username': username,
@@ -161,14 +192,14 @@ class SchedulingQueue:
                 'status': 'pending',
                 'created_at': datetime.now(self.ny_tz).isoformat(),
                 'posted_at': None,
-                'scheduled_for_day': 'today' if i < posts_for_today else 'tomorrow'
+                'scheduled_for_day': scheduled_for_day
             }
             
             self.queue.append(post)
             scheduled_posts.append(post)
             
-            day_label = "today" if i < posts_for_today else "tomorrow"
-            self.logger.info(f"Scheduled post for {username} ({day_label}): {filename} at {scheduled_time.strftime('%I:%M %p %Z on %b %d')}")
+            day_label = "today" if i < posts_for_today else scheduled_time.strftime('%b %d')
+            self.logger.info(f"Scheduled post for {username} ({day_label}): {filename} at {scheduled_time.strftime('%I:%M %p %Z')}")
         
         self._save_queue()
         return scheduled_posts
