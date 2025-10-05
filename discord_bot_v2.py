@@ -661,30 +661,45 @@ class AutoRepostBotV2(commands.Bot):
                     color=discord.Color.orange()
                 )
                 
-                # Show first 10 days
-                for day_key in sorted(by_day.keys())[:10]:
+                # Show ALL days and ALL posts
+                for day_key in sorted(by_day.keys()):
                     day_posts = by_day[day_key]
                     day_date = datetime.strptime(day_key, '%Y-%m-%d').strftime('%B %d, %Y')
                     
-                    # Show first 5 times for this day
+                    # Show ALL posts for this day
                     times_text = ""
-                    for post in day_posts[:5]:
+                    for post in day_posts:
                         scheduled_time = datetime.fromisoformat(post['scheduled_at'])
                         time_str = scheduled_time.strftime('%I:%M %p')
                         file_id = post['drive_file_id'][:15]
                         times_text += f"• {time_str} - File: ...{file_id}\n"
                     
-                    if len(day_posts) > 5:
-                        times_text += f"_...and {len(day_posts) - 5} more_\n"
-                    
-                    embed.add_field(
-                        name=f"{day_date} ({len(day_posts)} posts)",
-                        value=times_text,
-                        inline=False
-                    )
-                
-                if len(by_day) > 10:
-                    embed.set_footer(text=f"Showing first 10 days. Total: {len(by_day)} days with scheduled posts.")
+                    # Discord embed field limit is 1024 chars
+                    # If too long, split into multiple fields
+                    if len(times_text) > 1000:
+                        chunks = []
+                        current_chunk = ""
+                        for line in times_text.split('\n'):
+                            if len(current_chunk) + len(line) + 1 > 1000:
+                                chunks.append(current_chunk)
+                                current_chunk = ""
+                            current_chunk += line + "\n"
+                        if current_chunk:
+                            chunks.append(current_chunk)
+                        
+                        for i, chunk in enumerate(chunks):
+                            field_name = f"{day_date} ({len(day_posts)} posts)" if i == 0 else f"{day_date} (continued)"
+                            embed.add_field(
+                                name=field_name,
+                                value=chunk,
+                                inline=False
+                            )
+                    else:
+                        embed.add_field(
+                            name=f"{day_date} ({len(day_posts)} posts)",
+                            value=times_text,
+                            inline=False
+                        )
                 
                 await interaction.followup.send(embed=embed)
                 
