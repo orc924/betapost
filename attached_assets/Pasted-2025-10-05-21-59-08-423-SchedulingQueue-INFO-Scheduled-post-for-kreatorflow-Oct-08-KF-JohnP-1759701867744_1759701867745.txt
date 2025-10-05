@@ -1,0 +1,30 @@
+2025-10-05 21:59:08,423 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 08): KF-JohnP-09-25-01.mp4 at 07:51 PM UTC-04:00
+2025-10-05 21:59:08,423 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 08): KF-JohnP-09-17-01.mp4 at 09:31 PM UTC-04:00
+2025-10-05 21:59:08,423 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 08): KF-JohnP-09-19-02-1.mp4 at 10:48 PM UTC-04:00
+2025-10-05 21:59:08,424 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-19-01.mp4 at 09:00 AM UTC-04:00
+2025-10-05 21:59:08,424 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-18-01.mp4 at 11:14 AM UTC-04:00
+2025-10-05 21:59:08,424 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-19-01-2.mp4 at 12:40 PM UTC-04:00
+2025-10-05 21:59:08,424 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-17-02.mp4 at 01:57 PM UTC-04:00
+2025-10-05 21:59:08,425 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-10-03-3.mp4 at 03:15 PM UTC-04:00
+2025-10-05 21:59:08,425 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-18-03.mp4 at 04:40 PM UTC-04:00
+2025-10-05 21:59:08,425 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-18-02.mp4 at 06:22 PM UTC-04:00
+2025-10-05 21:59:08,425 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-09-26-02.mp4 at 07:35 PM UTC-04:00
+2025-10-05 21:59:08,425 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-Extra-06.mp4 at 09:21 PM UTC-04:00
+2025-10-05 21:59:08,426 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 09): KF-JohnP-Extra-03.mp4 at 11:05 PM UTC-04:00
+2025-10-05 21:59:08,426 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-JohnP-Extra-05-1.mp4 at 09:00 AM UTC-04:00
+2025-10-05 21:59:08,426 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-Como-Extra-14-2.mp4 at 11:22 AM UTC-04:00
+2025-10-05 21:59:08,426 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-Como-Extra-18.mp4 at 01:35 PM UTC-04:00
+2025-10-05 21:59:08,427 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-Como-Extra-15.mp4 at 02:53 PM UTC-04:00
+2025-10-05 21:59:08,427 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-JohnP-Extra-02.mp4 at 04:31 PM UTC-04:00
+2025-10-05 21:59:08,427 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-Como-Extra-16.mp4 at 06:26 PM UTC-04:00
+2025-10-05 21:59:08,427 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-JohnP-Extra-05-2.mp4 at 09:03 PM UTC-04:00
+2025-10-05 21:59:08,427 - SchedulingQueue - INFO - Scheduled post for kreatorflow (Oct 10): KF-Como-Extra-19.mp4 at 10:25 PM UTC-04:00
+2025-10-05 22:02:58,660 - AutoRepostBotV2 - INFO - Scheduling for aifunnymeme: 4 videos, 3 slots available today (4 already scheduled)
+2025-10-05 22:02:58,661 - SchedulingQueue - INFO - Continuing schedule from last post at 12:51 AM + 35 min
+2025-10-05 22:02:58,789 - SchedulingQueue - INFO - Day 2025-10-06 has 3 posts, 7 slots available
+2025-10-05 22:02:58,789 - SchedulingQueue - WARNING - Skipping duplicate file already in queue: 20251006_0158_01k6ts9fp3ec1s8yq8g9bsfp9m.mp4
+2025-10-05 22:02:58,789 - SchedulingQueue - WARNING - Skipping duplicate file already in queue: 20251006_0157_01k6tqzrh4fh7v2v5pwd2py378.mp4
+2025-10-05 22:02:58,789 - SchedulingQueue - WARNING - Skipping duplicate file already in queue: 20251006_0158_01k6trdvdyfbh9zcpffr92b5ne.mp4
+2025-10-05 22:02:58,790 - SchedulingQueue - WARNING - Skipping duplicate file already in queue: 20251006_0157_01k6tqpf8megma3z9trad7gvp5.mp4
+2025-10-05 22:02:58,790 - SchedulingQueue - INFO - Skipped 4 duplicate file(s) for aifunnymeme
+2025-10-05 22:02:58,790 - SchedulingQueue - WARNING - All 4 file(s) are already scheduled/posted for aifunnymeme
