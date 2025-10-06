@@ -458,8 +458,22 @@ class SchedulingQueue:
                     day_label = "today" if i < posts_for_today else scheduled_time.strftime('%b %d')
                     self.logger.info(f"Scheduled post for {username} ({day_label}): {filename} at {scheduled_time.strftime('%I:%M %p %Z')}")
                 
-                session.commit()
-                return scheduled_posts
+                try:
+                    session.commit()
+                    self.logger.info(f"✅ Database commit successful for {len(scheduled_posts)} posts")
+                    
+                    # VERIFICATION: Re-query to confirm posts were saved
+                    saved_count = session.query(ScheduledPost).filter(
+                        ScheduledPost.account_id == db_account.id,
+                        ScheduledPost.status == 'pending'
+                    ).count()
+                    self.logger.info(f"✅ Verification: {saved_count} pending posts now in database for {username}")
+                    
+                    return scheduled_posts
+                except Exception as commit_error:
+                    self.logger.error(f"❌ COMMIT FAILED: {commit_error}")
+                    session.rollback()
+                    return []
                 
         except SQLAlchemyError as e:
             self.logger.error(f"Error scheduling posts in database: {e}")
