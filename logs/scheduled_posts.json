@@ -155,50 +155,43 @@
     "username": "kreatorflow",
     "drive_file_id": "19_zH9zykl5-9tZhpAKbr5XjaJdvlAoYT",
     "filename": "19700121_1546_68e0c1751a5c8191b189cd97cbaecc8e.mp4",
-    "scheduled_at": "2025-10-06T08:39:00-04:00",
-    "status": "failed",
+    "scheduled_at": "2025-10-06T09:10:46.729762-04:00",
+    "status": "pending",
     "created_at": "2025-10-05T16:13:51.788759-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "youtube",
       "instagram"
-    ],
-    "processing_started_at": "2025-10-06T07:08:47.682371-04:00",
-    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
-    "failed_at": "2025-10-06T07:09:10.375621-04:00"
+    ]
   },
   {
     "id": "a22c1a59-4311-48d9-bbf8-f34812843aaa",
     "username": "kreatorflow",
     "drive_file_id": "1mQNpTfochWLRW4sTeVibg6o8M1hnwmIl",
     "filename": "20251005_1536_01k6sqjkb3epqa628fymdggsbm.mp4",
-    "scheduled_at": "2025-10-06T09:40:00-04:00",
-    "status": "processing",
+    "scheduled_at": "2025-10-06T10:17:46.729762-04:00",
+    "status": "pending",
     "created_at": "2025-10-05T16:13:51.788926-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "youtube",
       "instagram"
-    ],
-    "processing_started_at": "2025-10-06T07:09:10.377081-04:00"
+    ]
   },
   {
     "id": "c1e2caf6-5f2b-4a34-821e-aacdb8f2f77d",
     "username": "kreatorflow",
     "drive_file_id": "1QcbZSaV-xJ_OuYmoXWh7noWe-BJixPKD",
     "filename": "19700121_1544_68df45953a10819185833fd7cf1d9464.mp4",
-    "scheduled_at": "2025-10-06T09:53:00-04:00",
+    "scheduled_at": "2025-10-06T11:34:46.729762-04:00",
     "status": "pending",
     "created_at": "2025-10-05T16:13:51.789079-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "youtube",
       "instagram"
     ]
   },
@@ -207,14 +200,13 @@
     "username": "kreatorflow",
     "drive_file_id": "1foAlhysxsWftABjLgi6ks1GUeX1hwPzI",
     "filename": "20251004_1452_01k6q2xas1fy4at130j50zbhc6.mp4",
-    "scheduled_at": "2025-10-06T12:57:00-04:00",
+    "scheduled_at": "2025-10-06T11:28:46.729762-04:00",
     "status": "pending",
     "created_at": "2025-10-05T16:13:51.789233-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "youtube",
       "instagram"
     ]
   },
@@ -223,14 +215,13 @@
     "username": "kreatorflow",
     "drive_file_id": "1zkcGyM4J8Zc2rB7PW8kWi5FkKb_543JA",
     "filename": "20251004_1453_01k6q34p46f64smh7k8s4sgyen.mp4",
-    "scheduled_at": "2025-10-06T11:31:00-04:00",
+    "scheduled_at": "2025-10-06T14:18:46.729762-04:00",
     "status": "pending",
     "created_at": "2025-10-05T16:13:51.789363-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "youtube",
       "instagram"
     ]
   },
