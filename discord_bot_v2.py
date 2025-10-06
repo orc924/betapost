@@ -302,16 +302,15 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
-            # Log command receipt
-            self.logger.info(f"📥 SCHEDULE COMMAND START: user={username}, platforms={platforms}")
-            
-            # Defer immediately
+            # Defer IMMEDIATELY - before ANY logging or processing
             try:
                 await interaction.response.defer()
-                self.logger.info(f"✅ Defer successful")
             except Exception as e:
-                self.logger.error(f"❌ Defer failed: {e}")
+                self.logger.error(f"❌ Defer failed immediately: {e}")
                 return  # Interaction expired - can't respond
+            
+            # Now safe to log
+            self.logger.info(f"📥 SCHEDULE COMMAND: user={username}, platforms={platforms}")
             
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
