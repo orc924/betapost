@@ -492,6 +492,54 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"Schedule error: {e}")
                 await interaction.followup.send(f"❌ Error: {str(e)}")
         
+        @self.tree.command(name="check_video", description="Debug: Check if a video is already scheduled")
+        @app_commands.describe(
+            drive_link="Google Drive file link to check",
+            username="Account username to check for"
+        )
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def check_video(interaction: discord.Interaction, drive_link: str, username: str):
+            await interaction.response.defer()
+            
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            try:
+                loop = asyncio.get_event_loop()
+                file_id = await loop.run_in_executor(
+                    self.executor,
+                    self.drive_monitor.extract_file_id_from_link,
+                    drive_link
+                )
+                
+                if not file_id:
+                    await interaction.followup.send("❌ Invalid Drive link!")
+                    return
+                
+                # Check duplicate status
+                result = self.scheduling_queue.is_file_already_scheduled_or_posted(file_id, username, None)
+                
+                if result['exists']:
+                    await interaction.followup.send(
+                        f"🔍 **Video Check Results**\n\n"
+                        f"**File ID:** `{file_id}`\n"
+                        f"**Status:** Already {result.get('status', 'unknown')}\n"
+                        f"**Account:** {result.get('username', 'N/A')}\n"
+                        f"**Is Conflict:** {result.get('is_conflict', False)}\n"
+                        f"**Message:** {result.get('message', 'N/A')}"
+                    )
+                else:
+                    await interaction.followup.send(
+                        f"✅ **Video is available!**\n\n"
+                        f"**File ID:** `{file_id}`\n"
+                        f"This video is NOT scheduled or posted for **{username}**.\n"
+                        f"You can schedule it now!"
+                    )
+            except Exception as e:
+                self.logger.error(f"Check video error: {e}")
+                await interaction.followup.send(f"❌ Error: {str(e)}")
+        
         @self.tree.command(name="instantpost", description="Post video immediately")
         @app_commands.describe(
             drive_link="Google Drive file link",
