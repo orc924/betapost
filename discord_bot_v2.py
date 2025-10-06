@@ -1112,6 +1112,7 @@ class AutoRepostBotV2(commands.Bot):
                     file_id = post['drive_file_id']
                     filename = post['filename']
                     post_id = post['id']
+                    scheduled_at = post.get('scheduled_at')
                     
                     # CRITICAL: Mark as processing IMMEDIATELY to prevent race conditions
                     # If this post takes >60 seconds to process, the next scheduler loop
@@ -1135,7 +1136,18 @@ class AutoRepostBotV2(commands.Bot):
                     video_path = os.path.join(downloads_dir, filename)
                     
                     if self.notification_channel:
-                        await self.notification_channel.send(f"🕐 Posting scheduled video for **{username}**: {filename}")
+                        # Format time in Bangkok timezone
+                        if scheduled_at:
+                            if isinstance(scheduled_at, str):
+                                scheduled_time = datetime.fromisoformat(scheduled_at)
+                            else:
+                                scheduled_time = scheduled_at
+                            bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
+                            time_str = bangkok_time.strftime('%I:%M %p')
+                            date_str = bangkok_time.strftime('%b %d')
+                            await self.notification_channel.send(f"🕐 Posting scheduled video for **{username}**: {filename} (scheduled for {time_str} BKK on {date_str})")
+                        else:
+                            await self.notification_channel.send(f"🕐 Posting scheduled video for **{username}**: {filename}")
                     
                     # Run blocking operations in thread executor to avoid blocking Discord event loop
                     loop = asyncio.get_event_loop()
