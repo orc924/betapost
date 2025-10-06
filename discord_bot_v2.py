@@ -183,30 +183,16 @@ class AutoRepostBotV2(commands.Bot):
         
         self.logger = logging.getLogger('AutoRepostBotV2')
         self.executor = ThreadPoolExecutor(max_workers=2)
-        self._account_cache = []
-        self._last_cache_update = 0
-    
-    def _get_cached_accounts(self) -> List[str]:
-        """Get cached account list (updates every 5 seconds)"""
-        import time
-        current_time = time.time()
-        if current_time - self._last_cache_update > 5:
-            try:
-                self._account_cache = self.account_manager.list_accounts() if self.account_manager else []
-                self._last_cache_update = current_time
-            except:
-                pass
-        return self._account_cache
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - optimized for speed"""
+        """Autocomplete function for username parameter"""
         try:
-            accounts = self._get_cached_accounts()
+            accounts = self.account_manager.list_accounts()
             if not accounts:
                 return []
             
             if not current:
-                return [app_commands.Choice(name=account, value=account) for account in accounts][:25]
+                return [app_commands.Choice(name=account, value=account) for account in accounts[:25]]
             
             current_lower = current.lower()
             return [
