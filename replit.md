@@ -2,7 +2,14 @@
 
 ## Overview
 
-This project is a multi-account automated video distribution system designed for content creators. It supports instant and intelligently scheduled video posting to TikTok, YouTube, Instagram, X (Twitter), and Threads via the Upload-Post.com API. The system leverages OpenAI GPT-4o-mini and Whisper for AI caption generation, provides a comprehensive Discord bot interface for control, and automatically organizes posted videos. Its core purpose is to streamline social media management across multiple platforms, offering flexible scheduling with KPI limits, or immediate posting through Discord commands, all integrated with Google Drive.
+This project is a multi-account automated video distribution system designed for content creators. It supports instant and intelligently scheduled video posting to TikTok, YouTube, Instagram, X (Twitter), and Threads via the Upload-Post.com API. The system leverages OpenAI GPT-4o-mini and Whisper for AI caption generation, provides a comprehensive Discord bot interface for control, and automatically organizes posted videos. Its core purpose is to streamline social media management across multiple platforms, offering flexible scheduling with KPI limits and per-post platform targeting, or immediate posting through Discord commands, all integrated with Google Drive.
+
+## Recent Changes (October 2025)
+
+- **Platform Selection for Scheduled Posts**: Users can now select specific platforms for each scheduled post using the `/schedule` command. Options include all platforms, or individual selection of TikTok, YouTube, Instagram, X (Twitter), or Threads.
+- **Enhanced Discord Commands**: Fixed timeout issues in `/kpi` and `/status` commands by implementing deferred responses.
+- **Backward Compatibility**: Scheduler automatically handles legacy posts without platform selection by using account default platforms.
+- **Instagram Collab Posts**: Researched Upload-Post API - Instagram collaborator posts are not supported (requires Meta Graph API).
 
 ## User Preferences
 
