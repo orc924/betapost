@@ -276,6 +276,9 @@ class GoogleDriveMonitor:
                 ).execute()
                 subfolders = subfolder_results.get('files', [])
                 
+                # Filter out "Posted" folders to avoid re-scanning posted videos
+                subfolders = [f for f in subfolders if f['name'].lower() != 'posted']
+                
                 if subfolders:
                     self.logger.info(f"🔍 Found {len(subfolders)} subfolders, scanning recursively...")
                 
