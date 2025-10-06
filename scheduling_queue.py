@@ -146,8 +146,13 @@ class SchedulingQueue:
                 # Only check within the SAME account
                 if username:
                     query = query.filter(Account.username == username)
+                else:
+                    self.logger.warning(f"Duplicate check called WITHOUT username for file {drive_file_id}")
                 
                 scheduled_post = query.first()
+                
+                if scheduled_post:
+                    self.logger.info(f"Found scheduled post: file={drive_file_id}, account={scheduled_post.account.username}, status={scheduled_post.status}, platforms={scheduled_post.platforms}")
                 
                 if scheduled_post:
                     is_conflict = username and scheduled_post.account.username != username
