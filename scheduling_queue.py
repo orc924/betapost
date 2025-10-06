@@ -375,9 +375,10 @@ class SchedulingQueue:
                 skipped_count = 0
                 
                 for file_id, filename in zip(drive_file_ids, filenames):
+                    self.logger.info(f"🔍 CHECKING: file_id={file_id}, filename={filename}, requesting_user={username}, platforms={selected_platforms}")
                     assignment_check = self.is_file_already_scheduled_or_posted(file_id, username, selected_platforms)
                     
-                    self.logger.info(f"Duplicate check for {filename}: exists={assignment_check['exists']}, username={assignment_check.get('username', 'N/A')}, status={assignment_check.get('status', 'N/A')}, is_conflict={assignment_check.get('is_conflict', False)}")
+                    self.logger.info(f"✅ RESULT: {filename}: exists={assignment_check['exists']}, found_username={assignment_check.get('username', 'N/A')}, status={assignment_check.get('status', 'N/A')}, is_conflict={assignment_check.get('is_conflict', False)}")
                     
                     if assignment_check['exists']:
                         if assignment_check['is_conflict']:
