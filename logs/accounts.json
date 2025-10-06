@@ -25,20 +25,5 @@
       "instagram"
     ],
     "created_at": "2025-10-05T14:27:53.955495-04:00"
-  },
-  "test_x": {
-    "username": "test_x",
-    "kpi_limit": 5,
-    "instant_folder_id": null,
-    "scheduled_folder_id": null,
-    "posted_folder_id": null,
-    "platforms": [
-      "tiktok",
-      "youtube",
-      "instagram",
-      "x",
-      "threads"
-    ],
-    "created_at": "2025-10-05T17:36:16.486758-04:00"
   }
 }
