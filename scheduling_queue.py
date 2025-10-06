@@ -115,30 +115,39 @@ class SchedulingQueue:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
     def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None) -> Dict:
-        """Check if a file ID is already in the queue OR posting history for the same platforms
+        """Check if a file ID is already in the queue OR posting history for THIS ACCOUNT
         
         This is the MASTER duplicate prevention check. It checks:
-        1. Current queue (pending, posted, processing)
-        2. Posting history (previously uploaded videos)
+        1. Current queue (pending, posted, processing) FOR THIS ACCOUNT
+        2. Posting history (previously uploaded videos) FOR THIS ACCOUNT
+        
+        CRITICAL: Different accounts CAN post the same video - we only check within the same account!
         
         Args:
             drive_file_id: Google Drive file ID to check
-            username: Optional account username to check for specific account ownership
+            username: Account username to check (REQUIRED for proper filtering)
             platforms: Optional list of platforms to check (if None, checks any platforms)
             
         Returns:
             Dict with:
-            - 'exists': bool - True if file exists in queue/history for same platforms
+            - 'exists': bool - True if file exists in queue/history FOR THIS ACCOUNT
             - 'username': str - Account that has the file (if exists)
             - 'status': str - Current status (if exists)
-            - 'is_conflict': bool - True if file assigned to different account than requested
+            - 'is_conflict': bool - Always False now (removed cross-account blocking)
         """
         try:
             with SessionLocal() as session:
-                scheduled_post = session.query(ScheduledPost).join(Account).filter(
+                # CRITICAL FIX: Filter by BOTH drive_file_id AND username (same account only)
+                query = session.query(ScheduledPost).join(Account).filter(
                     ScheduledPost.drive_file_id == drive_file_id,
                     ScheduledPost.status.in_(['pending', 'posted', 'processing'])
-                ).first()
+                )
+                
+                # Only check within the SAME account
+                if username:
+                    query = query.filter(Account.username == username)
+                
+                scheduled_post = query.first()
                 
                 if scheduled_post:
                     is_conflict = username and scheduled_post.account.username != username
@@ -165,12 +174,19 @@ class SchedulingQueue:
                             'message': f"File {drive_file_id} already {scheduled_post.status} for {scheduled_post.account.username} on platforms: {', '.join(scheduled_post.platforms or [])}"
                         }
                 
-                history_entry = session.query(PostingHistory).join(Account).filter(
+                # CRITICAL FIX: Also filter posting history by username (same account only)
+                history_query = session.query(PostingHistory).join(Account).filter(
                     PostingHistory.drive_file_id == drive_file_id
-                ).first()
+                )
+                
+                # Only check within the SAME account
+                if username:
+                    history_query = history_query.filter(Account.username == username)
+                
+                history_entry = history_query.first()
                 
                 if history_entry:
-                    is_conflict = username and history_entry.account.username != username
+                    is_conflict = False  # No cross-account conflicts anymore
                     
                     if platforms:
                         hist_platforms = history_entry.platforms or []
