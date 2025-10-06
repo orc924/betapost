@@ -6,6 +6,7 @@ This project is a multi-account automated video distribution system designed for
 
 ## Recent Changes (October 2025)
 
+- **Robust Duplicate Prevention (Oct 6)**: Implemented comprehensive failsafe to prevent the same video from being posted twice. The system now checks both the scheduling queue AND posting history before uploading, comparing drive_file_id, username, and platforms to block duplicates. This prevents issues like the kreatorflow duplicate video incident.
 - **Platform Selection for Scheduled Posts**: Users can now select specific platforms for each scheduled post using the `/schedule` command. Options include all platforms, or individual selection of TikTok, YouTube, Instagram, X (Twitter), or Threads.
 - **Enhanced Discord Commands**: Fixed timeout issues in `/kpi` and `/status` commands by implementing deferred responses.
 - **Backward Compatibility**: Scheduler automatically handles legacy posts without platform selection by using account default platforms.
