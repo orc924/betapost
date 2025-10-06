@@ -304,11 +304,17 @@ class SafeMultiPlatformUploader:
                 }
             else:
                 # Synchronous upload completed immediately
+                # Extract platform URLs from results
+                platform_urls = {}
+                if 'results' in result_data:
+                    platform_urls = result_data['results']
+                
                 result = {
                     'success': True,
                     'platforms': allowed_platforms,
                     'skipped_platforms': skipped_platforms,
-                    'response': result_data
+                    'response': result_data,
+                    'platform_urls': platform_urls
                 }
             
             self._record_post(allowed_platforms, video_path, result)
