@@ -252,6 +252,8 @@ class SafeMultiPlatformUploader:
                     data.append(('x_title', caption[:280]))
                 elif platform == 'instagram':
                     data.append(('instagram_title', caption[:2200]))
+                elif platform == 'threads':
+                    data.append(('threads_title', caption[:500]))
             
             self.logger.info(f"Uploading to platforms: {', '.join(allowed_platforms)}")
             

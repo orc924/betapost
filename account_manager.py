@@ -55,7 +55,8 @@ class AccountManager:
                             'tiktok': timestamps.copy(),
                             'youtube': timestamps.copy(),
                             'instagram': timestamps.copy(),
-                            'x': timestamps.copy()
+                            'x': timestamps.copy(),
+                            'threads': timestamps.copy()
                         }
                     elif isinstance(timestamps, dict):
                         # New format: already per-platform, but ensure X exists
@@ -63,6 +64,9 @@ class AccountManager:
                         # Add X if missing (for accounts created before X integration)
                         if 'x' not in migrated[username]:
                             migrated[username]['x'] = []
+                        # Add Threads if missing (for accounts created before Threads integration)
+                        if 'threads' not in migrated[username]:
+                            migrated[username]['threads'] = []
                 return migrated
         return {}
     
@@ -112,7 +116,7 @@ class AccountManager:
             'instant_folder_id': instant_folder_id,
             'scheduled_folder_id': scheduled_folder_id,
             'posted_folder_id': posted_folder_id,
-            'platforms': platforms or ['tiktok', 'youtube', 'instagram', 'x'],
+            'platforms': platforms or ['tiktok', 'youtube', 'instagram', 'x', 'threads'],
             'created_at': datetime.now(self.ny_tz).isoformat()
         }
         self._save_accounts()
@@ -151,7 +155,7 @@ class AccountManager:
         # Default to all enabled platforms for this account
         if not platforms:
             account = self.get_account(username)
-            platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x']) if account else ['tiktok', 'youtube', 'instagram', 'x']
+            platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads']) if account else ['tiktok', 'youtube', 'instagram', 'x', 'threads']
         
         for platform in platforms:
             if platform not in self.post_timestamps[username]:
@@ -199,7 +203,7 @@ class AccountManager:
             return posts_last_24h < kpi_limit
         else:
             # Check if at least one platform can post
-            platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x'])
+            platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
             return any(self.can_post(username, p) for p in platforms)
     
     def get_remaining_posts(self, username: str, platform: Optional[str] = None) -> Optional[int]:
@@ -219,7 +223,7 @@ class AccountManager:
             return max(0, kpi_limit - posts_last_24h)
         else:
             # Get remaining for all platforms
-            platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x'])
+            platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
             return {
                 p: max(0, kpi_limit - self.get_posts_in_last_24h(username, p))
                 for p in platforms
@@ -232,7 +236,7 @@ class AccountManager:
             return None
         
         kpi_limit = account['kpi_limit']
-        platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x'])
+        platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
         
         # Build per-platform status
         platform_status = {}

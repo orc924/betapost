@@ -274,6 +274,11 @@ class AICaptionGenerator:
                 'viral': 'Create a SHORT Twitter caption (max 60 chars). One hook.',
                 'informative': 'Create a BRIEF Twitter caption (max 60 chars).',
                 'concise': 'Create a 5-8 word Twitter caption.'
+            },
+            'threads': {
+                'viral': 'Create a SHORT viral Threads caption (max 80 chars). One hook.',
+                'informative': 'Create a BRIEF Threads caption (max 80 chars).',
+                'concise': 'Create a 5-10 word Threads caption.'
             }
         }
         
