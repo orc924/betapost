@@ -203,14 +203,15 @@
     "drive_file_id": "1foAlhysxsWftABjLgi6ks1GUeX1hwPzI",
     "filename": "20251004_1452_01k6q2xas1fy4at130j50zbhc6.mp4",
     "scheduled_at": "2025-10-06T11:28:46.729762-04:00",
-    "status": "pending",
+    "status": "processing",
     "created_at": "2025-10-05T16:13:51.789233-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
       "instagram"
-    ]
+    ],
+    "processing_started_at": "2025-10-06T07:28:48.765258-04:00"
   },
   {
     "id": "ab491fce-d89f-4682-9e07-bd087a98f229",
