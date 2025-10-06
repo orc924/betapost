@@ -188,14 +188,15 @@
     "drive_file_id": "1QcbZSaV-xJ_OuYmoXWh7noWe-BJixPKD",
     "filename": "19700121_1544_68df45953a10819185833fd7cf1d9464.mp4",
     "scheduled_at": "2025-10-06T11:34:46.729762-04:00",
-    "status": "pending",
+    "status": "posted",
     "created_at": "2025-10-05T16:13:51.789079-04:00",
-    "posted_at": null,
+    "posted_at": "2025-10-06T07:35:54.958081-04:00",
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
       "instagram"
-    ]
+    ],
+    "processing_started_at": "2025-10-06T07:34:48.752226-04:00"
   },
   {
     "id": "faba25f2-c3f3-4f19-8ed4-e90042df79c4",
@@ -203,9 +204,9 @@
     "drive_file_id": "1foAlhysxsWftABjLgi6ks1GUeX1hwPzI",
     "filename": "20251004_1452_01k6q2xas1fy4at130j50zbhc6.mp4",
     "scheduled_at": "2025-10-06T11:28:46.729762-04:00",
-    "status": "processing",
+    "status": "posted",
     "created_at": "2025-10-05T16:13:51.789233-04:00",
-    "posted_at": null,
+    "posted_at": "2025-10-06T07:30:00.752382-04:00",
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
