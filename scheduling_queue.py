@@ -257,6 +257,7 @@ class SchedulingQueue:
             List of scheduled post objects
         """
         num_posts = len(drive_file_ids)
+        self.logger.info(f"📥 schedule_posts CALLED: username={username}, num_files={num_posts}, platforms={platforms}")
         
         account_manager = AccountManager()
         account = account_manager.get_account(username)
@@ -341,11 +342,13 @@ class SchedulingQueue:
                 filtered_filenames = []
                 skipped_count = 0
                 
+                self.logger.info(f"🔍 STARTING DUPLICATE CHECK: Checking {len(drive_file_ids)} files for {username}")
+                
                 for file_id, filename in zip(drive_file_ids, filenames):
-                    self.logger.info(f"🔍 CHECKING: file_id={file_id}, filename={filename}, requesting_user={username}, platforms={selected_platforms}")
+                    self.logger.info(f"🔍 CHECKING FILE: id={file_id}, name={filename}, user={username}, platforms={selected_platforms}")
                     assignment_check = self.is_file_already_scheduled_or_posted(file_id, username, selected_platforms)
                     
-                    self.logger.info(f"✅ RESULT: {filename}: exists={assignment_check['exists']}, found_username={assignment_check.get('username', 'N/A')}, status={assignment_check.get('status', 'N/A')}, is_conflict={assignment_check.get('is_conflict', False)}")
+                    self.logger.info(f"✅ DUPLICATE CHECK RESULT: {filename}: exists={assignment_check['exists']}, found_user={assignment_check.get('username', 'N/A')}, status={assignment_check.get('status', 'N/A')}, conflict={assignment_check.get('is_conflict', False)}")
                     
                     if assignment_check['exists']:
                         if assignment_check['is_conflict']:
