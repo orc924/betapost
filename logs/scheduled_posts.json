@@ -5,15 +5,16 @@
     "drive_file_id": "1aQSgwkf_K6rzdFrpMKsdBLP0RM19o6qy",
     "filename": "124241.mp4",
     "scheduled_at": "2025-10-06T12:00:04.208928-04:00",
-    "status": "pending",
+    "status": "posted",
     "created_at": "2025-10-06T11:12:04.210710-04:00",
-    "posted_at": null,
+    "posted_at": "2025-10-06T11:14:23.273473-04:00",
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
       "youtube",
       "instagram"
-    ]
+    ],
+    "processing_started_at": "2025-10-06T11:13:00.982681-04:00"
   },
   {
     "id": "90fcde4e-7b49-4667-a499-0c73ffc84284",

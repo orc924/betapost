@@ -660,12 +660,22 @@ class AutoRepostBotV2(commands.Bot):
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
-            await interaction.response.defer()
+            # Try to defer, but handle gracefully if interaction expired
+            deferred = False
+            try:
+                await interaction.response.defer()
+                deferred = True
+            except (discord.errors.NotFound, discord.errors.HTTPException):
+                # Interaction expired or already acknowledged - we'll send directly
+                pass
             
             if username:
                 posts = self.scheduling_queue.get_user_scheduled_posts(username)
                 if not posts:
-                    await interaction.followup.send(f"📭 No scheduled posts for **{username}**", ephemeral=True)
+                    if deferred:
+                        await interaction.followup.send(f"📭 No scheduled posts for **{username}**", ephemeral=True)
+                    else:
+                        await interaction.response.send_message(f"📭 No scheduled posts for **{username}**", ephemeral=True)
                     return
                 
                 # Sort posts by scheduled time
@@ -705,11 +715,17 @@ class AutoRepostBotV2(commands.Bot):
                 
                 # Always add buttons to view full schedule and copy
                 view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz)
-                await interaction.followup.send(embed=embed, view=view)
+                if deferred:
+                    await interaction.followup.send(embed=embed, view=view)
+                else:
+                    await interaction.response.send_message(embed=embed, view=view)
             else:
                 all_posts = self.scheduling_queue.get_pending_posts()
                 if not all_posts:
-                    await interaction.followup.send("📭 No scheduled posts", ephemeral=True)
+                    if deferred:
+                        await interaction.followup.send("📭 No scheduled posts", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("📭 No scheduled posts", ephemeral=True)
                     return
                 
                 by_user = {}
@@ -743,7 +759,10 @@ class AutoRepostBotV2(commands.Bot):
                         inline=True
                     )
                 
-                await interaction.followup.send(embed=embed)
+                if deferred:
+                    await interaction.followup.send(embed=embed)
+                else:
+                    await interaction.response.send_message(embed=embed)
         
         @self.tree.command(name="status", description="View system status")
         async def status(interaction: discord.Interaction):
