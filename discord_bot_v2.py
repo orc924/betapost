@@ -667,27 +667,36 @@ class AutoRepostBotV2(commands.Bot):
             embed.add_field(name="Scheduler", value="🟢 Active", inline=True)
             
             if accounts:
-                # Scheduled posts per account
-                scheduled_by_account = {}
-                for post in all_pending:
-                    username = post['username']
-                    scheduled_by_account[username] = scheduled_by_account.get(username, 0) + 1
-                
-                scheduled_text = ""
-                for acc in accounts[:5]:
-                    count = scheduled_by_account.get(acc, 0)
-                    scheduled_text += f"**{acc}**: {count} scheduled\n"
-                embed.add_field(name="📅 Scheduled Posts", value=scheduled_text or "No posts scheduled", inline=False)
-                
-                # Posted in last 24h per account
-                posted_text = ""
-                for acc in accounts[:5]:
+                # Enhanced KPI view with posted, remaining, and scheduled
+                kpi_lines = []
+                for acc in accounts:
                     status = self.account_manager.get_kpi_status(acc)
-                    if status:
-                        total = status['total_posts']
-                        limit = status['kpi_limit']
-                        posted_text += f"**{acc}**: {total} posted (limit: {limit})\n"
-                embed.add_field(name="📊 Posted (Last 24 Hours)", value=posted_text or "No posts", inline=False)
+                    if not status:
+                        continue
+                    
+                    scheduled_today = self.scheduling_queue.count_scheduled_posts_today(acc)
+                    
+                    # Show enhanced per-platform summary
+                    platform_summary = []
+                    for p, pstatus in status['platforms'].items():
+                        emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
+                        posted = pstatus['posts']
+                        
+                        if pstatus['limit'] == 'Unlimited':
+                            platform_summary.append(f"{emoji}{posted} posted")
+                        else:
+                            limit = pstatus['limit']
+                            remaining = max(limit - posted, 0)
+                            platform_summary.append(f"{emoji}{posted}/{limit} • {remaining} left")
+                    
+                    account_line = f"**{acc}**: {' | '.join(platform_summary)}"
+                    if scheduled_today > 0:
+                        account_line += f"\n   📅 {scheduled_today} scheduled for today"
+                    kpi_lines.append(account_line)
+                
+                kpi_status = "\n".join(kpi_lines)
+                if kpi_status:
+                    embed.add_field(name="📊 24-Hour KPIs (Per Platform)", value=kpi_status, inline=False)
             
             await interaction.response.send_message(embed=embed)
         
@@ -939,19 +948,34 @@ class AutoRepostBotV2(commands.Bot):
                 
                 if accounts:
                     kpi_lines = []
-                    for acc in accounts[:3]:
+                    for acc in accounts:
                         status = self.account_manager.get_kpi_status(acc)
-                        # Show per-platform summary
+                        if not status:
+                            continue
+                        
+                        scheduled_today = self.scheduling_queue.count_scheduled_posts_today(acc)
+                        
+                        # Show enhanced per-platform summary
                         platform_summary = []
                         for p, pstatus in status['platforms'].items():
                             emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
+                            posted = pstatus['posts']
+                            
                             if pstatus['limit'] == 'Unlimited':
-                                platform_summary.append(f"{emoji}{pstatus['posts']}")
+                                platform_summary.append(f"{emoji}{posted} posted")
                             else:
-                                platform_summary.append(f"{emoji}{pstatus['posts']}/{pstatus['limit']}")
-                        kpi_lines.append(f"**{acc}**: {' | '.join(platform_summary)}")
+                                limit = pstatus['limit']
+                                remaining = max(limit - posted, 0)
+                                platform_summary.append(f"{emoji}{posted}/{limit} • {remaining} left")
+                        
+                        account_line = f"**{acc}**: {' | '.join(platform_summary)}"
+                        if scheduled_today > 0:
+                            account_line += f"\n   📅 {scheduled_today} scheduled for today"
+                        kpi_lines.append(account_line)
+                    
                     kpi_status = "\n".join(kpi_lines)
-                    embed.add_field(name="24-Hour KPIs (Per Platform)", value=kpi_status, inline=False)
+                    if kpi_status:
+                        embed.add_field(name="24-Hour KPIs (Per Platform)", value=kpi_status, inline=False)
                 
                 embed.add_field(
                     name="📁 Auto-Organization",
