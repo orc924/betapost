@@ -503,6 +503,59 @@ class SchedulingQueue:
                 return True
         return False
     
+    def clear_all_posts_for_account(self, username: str) -> int:
+        """Remove ALL posts for an account, regardless of status
+        
+        This is the nuclear option - it removes pending, processing, posted, and failed posts.
+        Use when you need to completely clear an account's queue.
+        
+        Returns:
+            Number of posts removed
+        """
+        initial_count = len(self.queue)
+        self.queue = [post for post in self.queue if post['username'] != username]
+        removed_count = initial_count - len(self.queue)
+        
+        if removed_count > 0:
+            self._save_queue()
+            self.logger.warning(f"Cleared {removed_count} posts for account {username}")
+        
+        return removed_count
+    
+    def reset_stuck_processing_posts(self, timeout_minutes: int = 5) -> int:
+        """Reset posts stuck in 'processing' state back to 'failed'
+        
+        If a post has been in 'processing' for longer than timeout_minutes,
+        it's likely the bot crashed mid-upload. Mark it as failed.
+        
+        Args:
+            timeout_minutes: Minutes after which to consider a processing post as stuck
+        
+        Returns:
+            Number of posts reset
+        """
+        now_ny = datetime.now(self.ny_tz)
+        reset_count = 0
+        
+        for post in self.queue:
+            if post['status'] == 'processing':
+                processing_started = post.get('processing_started_at')
+                if processing_started:
+                    started_time = datetime.fromisoformat(processing_started)
+                    elapsed = (now_ny - started_time).total_seconds() / 60
+                    
+                    if elapsed > timeout_minutes:
+                        post['status'] = 'failed'
+                        post['error'] = f'Upload timeout - stuck in processing for {elapsed:.1f} minutes'
+                        post['failed_at'] = now_ny.isoformat()
+                        reset_count += 1
+                        self.logger.warning(f"Reset stuck post {post['id']} ({post['filename']}) after {elapsed:.1f} minutes")
+        
+        if reset_count > 0:
+            self._save_queue()
+        
+        return reset_count
+    
     def cleanup_old_posts(self, days: int = 7):
         """Remove posts older than specified days"""
         cutoff = datetime.now(self.ny_tz) - timedelta(days=days)

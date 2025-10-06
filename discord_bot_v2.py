@@ -897,6 +897,28 @@ class AutoRepostBotV2(commands.Bot):
             except Exception as e:
                 await interaction.followup.send(f"❌ Error: {str(e)}")
         
+        @self.tree.command(name="clear_account", description="[ADMIN] Clear ALL posts for an account")
+        @app_commands.describe(username="Account to clear completely")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def clear_account(interaction: discord.Interaction, username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            count = self.scheduling_queue.clear_all_posts_for_account(username)
+            
+            embed = discord.Embed(
+                title="🗑️ Account Queue Cleared",
+                description=f"Removed **{count}** posts for **{username}**",
+                color=discord.Color.red()
+            )
+            embed.add_field(name="Status", value="Queue completely cleared (pending, processing, posted, failed)", inline=False)
+            embed.add_field(name="Note", value="You can now reschedule fresh videos", inline=False)
+            
+            await interaction.followup.send(embed=embed)
+        
         await self.tree.sync()
         self.logger.info("Slash commands synced with Discord")
     
@@ -1035,6 +1057,11 @@ class AutoRepostBotV2(commands.Bot):
         self.logger.info(f'Bot logged in as {self.user.name}')
         print(f'✅ Bot is ready! Logged in as {self.user.name}')
         print(f'📅 Scheduler is running (checking every minute)')
+        
+        stuck_count = self.scheduling_queue.reset_stuck_processing_posts(timeout_minutes=5)
+        if stuck_count > 0:
+            self.logger.warning(f"Reset {stuck_count} stuck processing posts on startup")
+            print(f'⚠️ Reset {stuck_count} stuck processing posts')
         
         if not self.scheduler_loop.is_running():
             self.scheduler_loop.start()
