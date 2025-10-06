@@ -721,7 +721,6 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="scheduled", description="View scheduled posts")
         @app_commands.describe(username="Account username (leave empty for all)")
-        @app_commands.autocomplete(username=self.username_autocomplete)
         async def scheduled(interaction: discord.Interaction, username: Optional[str] = None):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
