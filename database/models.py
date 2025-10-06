@@ -28,7 +28,7 @@ class ScheduledPost(Base):
     
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True)
-    drive_file_id = Column(Text, unique=True, nullable=False, index=True)
+    drive_file_id = Column(Text, nullable=False, index=True)
     filename = Column(Text, nullable=False)
     scheduled_at = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
@@ -43,6 +43,7 @@ class ScheduledPost(Base):
             "status IN ('pending', 'processing', 'posted', 'failed', 'cancelled')",
             name="check_status_valid"
         ),
+        UniqueConstraint("account_id", "drive_file_id", name="unique_account_file"),
     )
     
     account = relationship("Account", back_populates="scheduled_posts")
