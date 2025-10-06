@@ -213,37 +213,12 @@ class SchedulingQueue:
             self.logger.error(f"Error checking file status in database: {e}")
             return {'exists': False, 'is_conflict': False}
     
-    def is_file_assigned_to_account(self, drive_file_id: str, username: str) -> bool:
-        """Check if a file is already assigned to a specific account
-        
-        This prevents the same video from being posted to multiple accounts
-        
-        Args:
-            drive_file_id: Google Drive file ID
-            username: Account username
-            
-        Returns:
-            True if file is assigned to this account, False otherwise
-        """
-        try:
-            with SessionLocal() as session:
-                post = session.query(ScheduledPost).join(Account).filter(
-                    ScheduledPost.drive_file_id == drive_file_id
-                ).first()
-                
-                if post:
-                    if post.account.username == username:
-                        return True
-                    else:
-                        self.logger.warning(f"File {drive_file_id} already assigned to {post.account.username}, cannot assign to {username}")
-                        return False
-                return False
-        except SQLAlchemyError as e:
-            self.logger.error(f"Error checking file assignment: {e}")
-            return False
+    
     
     def get_file_assignment(self, drive_file_id: str) -> Optional[Dict]:
-        """Get the account assignment for a file
+        """Get the account assignment for a file (INFO ONLY - does NOT block cross-account)
+        
+        IMPORTANT: Multiple accounts CAN post the same video - this is for info only!
         
         Args:
             drive_file_id: Google Drive file ID
@@ -267,7 +242,7 @@ class SchedulingQueue:
         except SQLAlchemyError as e:
             self.logger.error(f"Error getting file assignment: {e}")
             return None
-    
+
     def schedule_posts(self, username: str, drive_file_ids: List[str], filenames: List[str], remaining_kpi: Optional[int] = None, platforms: Optional[List[str]] = None) -> List[Dict]:
         """Schedule multiple posts with randomized times
         

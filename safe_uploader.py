@@ -201,36 +201,19 @@ class SafeMultiPlatformUploader:
         }
     
     def validate_file_assignment(self, drive_file_id: str, username: str, platforms: List[str] = None) -> Dict:
-        """Validate that a file is correctly assigned to an account before posting
+        """Validate that THIS ACCOUNT hasn't already posted this file
         
-        This prevents cross-account posting errors and duplicates by checking BOTH queue AND posting history
+        CRITICAL: Multiple accounts CAN post the same video - we only check for same-account duplicates!
         
         Args:
             drive_file_id: Google Drive file ID
-            username: Expected account username
+            username: Account username to check
             platforms: Platforms to check for duplicates
             
         Returns:
             Dict with 'valid' (bool) and 'message' (str)
         """
-        from scheduling_queue import SchedulingQueue
-        queue = SchedulingQueue()
-        
-        assignment = queue.get_file_assignment(drive_file_id)
-        
-        if assignment:
-            if assignment['username'] != username:
-                return {
-                    'valid': False, 
-                    'message': f"File already assigned to {assignment['username']}, cannot post to {username}"
-                }
-            
-            if assignment['status'] == 'posted':
-                return {
-                    'valid': False,
-                    'message': f"File already posted for {username}"
-                }
-        
+        # ONLY check if THIS ACCOUNT already posted it - ignore other accounts!
         if drive_file_id and platforms is not None:
             try:
                 with SessionLocal() as session:
