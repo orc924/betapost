@@ -55,9 +55,18 @@ class ScheduleView(View):
             ny_str = scheduled_time.strftime('%I:%M %p (%b %d)')
             bangkok_str = bangkok_time.strftime('%I:%M %p (%b %d)')
             
+            # Get platforms with emojis
+            platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+            platform_names = {'tiktok': 'TikTok', 'youtube': 'YouTube', 'instagram': 'Instagram', 'x': 'X', 'threads': 'Threads'}
+            platforms = post.get('platforms', [])
+            if platforms:
+                platform_str = ' • '.join([f"{platform_emojis.get(p, '📱')} {platform_names.get(p, p.title())}" for p in platforms])
+            else:
+                platform_str = "📱 All Platforms"
+            
             embed.add_field(
                 name=f"#{i} {filename}",
-                value=f"🇺🇸 {ny_str} • 🇹🇭 {bangkok_str}",
+                value=f"{platform_str}\n🇺🇸 {ny_str} • 🇹🇭 {bangkok_str}",
                 inline=False
             )
         
@@ -659,9 +668,19 @@ class AutoRepostBotV2(commands.Bot):
                     bangkok_str = bangkok_time.strftime('%I:%M %p')
                     ny_date = scheduled_time.strftime('%b %d')
                     bangkok_date = bangkok_time.strftime('%b %d')
+                    
+                    # Get platforms with emojis
+                    platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                    platform_names = {'tiktok': 'TikTok', 'youtube': 'YouTube', 'instagram': 'Instagram', 'x': 'X', 'threads': 'Threads'}
+                    platforms = post.get('platforms', [])
+                    if platforms:
+                        platform_str = ' • '.join([f"{platform_emojis.get(p, '📱')} {platform_names.get(p, p.title())}" for p in platforms])
+                    else:
+                        platform_str = "📱 All Platforms"
+                    
                     embed.add_field(
                         name=f"#{i} {post['filename'][:40]}",
-                        value=f"🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})",
+                        value=f"{platform_str}\n🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})",
                         inline=False
                     )
                 
