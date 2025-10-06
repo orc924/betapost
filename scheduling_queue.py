@@ -417,12 +417,16 @@ class SchedulingQueue:
     
     def get_due_posts(self) -> List[Dict]:
         """Get posts that are due to be posted now"""
-        now_ny = datetime.now(self.ny_tz)
+        now_naive = datetime.now()
+        now_ny = self.ny_tz.localize(now_naive)
         due_posts = []
+        
+        self.logger.info(f"Checking due posts at NY time: {now_ny}")
         
         for post in self.queue:
             if post['status'] == 'pending':
                 scheduled_time = datetime.fromisoformat(post['scheduled_at'])
+                self.logger.info(f"Post {post['filename']}: scheduled={scheduled_time}, now={now_ny}, due={scheduled_time <= now_ny}")
                 if scheduled_time <= now_ny:
                     due_posts.append(post)
         

@@ -211,10 +211,10 @@ class SafeMultiPlatformUploader:
                 'message': f"File already assigned to {assignment['username']}, cannot post to {username}"
             }
         
-        if assignment['status'] in ['posted', 'processing']:
+        if assignment['status'] == 'posted':
             return {
                 'valid': False,
-                'message': f"File already {assignment['status']} for {username}"
+                'message': f"File already posted for {username}"
             }
         
         return {'valid': True, 'message': f'File correctly assigned to {username}'}
