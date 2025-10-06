@@ -96,16 +96,5 @@
       "threads"
     ],
     "created_at": "2025-10-06T08:18:54.120622"
-  },
-  "accounts": [
-    {
-      "username": "aifunnymeme",
-      "kpi_limit_per_day": 10,
-      "platforms": [
-        "tiktok",
-        "youtube",
-        "instagram"
-      ]
-    }
-  ]
+  }
 }
