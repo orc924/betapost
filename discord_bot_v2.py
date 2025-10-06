@@ -932,13 +932,14 @@ class AutoRepostBotV2(commands.Bot):
             except Exception as e:
                 await interaction.followup.send(f"❌ Error: {str(e)}")
         
-        @self.tree.command(name="delete_post", description="Delete a specific scheduled post")
+        @self.tree.command(name="delete_post", description="Delete scheduled posts by platform")
         @app_commands.describe(
             username="Account username",
-            post_id="Post ID or filename to delete"
+            platform="Platform to filter by",
+            filenames="Comma-separated filenames to delete (e.g., video1.mp4, video2.mp4)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete)
-        async def delete_post(interaction: discord.Interaction, username: str, post_id: str):
+        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
+        async def delete_post(interaction: discord.Interaction, username: str, platform: str, filenames: str):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
@@ -946,46 +947,84 @@ class AutoRepostBotV2(commands.Bot):
             await interaction.response.defer()
             
             # Get all posts for this user
-            posts = self.scheduling_queue.get_user_scheduled_posts(username)
+            all_posts = self.scheduling_queue.get_user_scheduled_posts(username)
             
-            if not posts:
+            if not all_posts:
                 await interaction.followup.send(f"📭 No scheduled posts found for **{username}**", ephemeral=True)
                 return
             
-            # Find the post by ID or filename
-            post_to_delete = None
-            for post in posts:
-                if post['id'] == post_id or post['filename'].lower() == post_id.lower():
-                    post_to_delete = post
-                    break
+            # Filter by platform
+            platform_map = {
+                'all': None,
+                'tiktok': 'tiktok',
+                'youtube': 'youtube',
+                'instagram': 'instagram',
+                'x': 'x',
+                'threads': 'threads'
+            }
             
-            if not post_to_delete:
+            selected_platform = platform_map.get(platform.lower())
+            
+            if selected_platform:
+                # Filter posts that include this platform
+                filtered_posts = [p for p in all_posts if selected_platform in p.get('platforms', [])]
+            else:
+                # "all" - show all posts
+                filtered_posts = all_posts
+            
+            if not filtered_posts:
                 await interaction.followup.send(
-                    f"❌ Post not found: `{post_id}`\n\nUse `/scheduled {username}` to see available posts.",
+                    f"📭 No posts found for **{username}** on **{platform}**",
                     ephemeral=True
                 )
                 return
             
-            # Delete the post
-            success = self.scheduling_queue.delete_post(post_to_delete['id'])
+            # Parse comma-separated filenames
+            filename_list = [f.strip() for f in filenames.split(',')]
             
-            if success:
-                scheduled_time = datetime.fromisoformat(post_to_delete['scheduled_at'])
-                platforms = ', '.join(post_to_delete.get('platforms', []))
+            # Find and delete matching posts
+            deleted_posts = []
+            not_found = []
+            
+            for filename in filename_list:
+                found = False
+                for post in filtered_posts:
+                    if post['filename'].lower() == filename.lower():
+                        success = self.scheduling_queue.delete_post(post['id'])
+                        if success:
+                            deleted_posts.append(post)
+                            found = True
+                            break
                 
+                if not found:
+                    not_found.append(filename)
+            
+            # Build response
+            if deleted_posts:
                 embed = discord.Embed(
-                    title="🗑️ Post Deleted",
-                    description=f"Successfully removed scheduled post",
+                    title=f"🗑️ Deleted {len(deleted_posts)} Post(s)",
+                    description=f"Successfully removed from **{username}**",
                     color=discord.Color.red()
                 )
-                embed.add_field(name="Filename", value=post_to_delete['filename'], inline=False)
-                embed.add_field(name="Account", value=username, inline=True)
-                embed.add_field(name="Platforms", value=platforms or "All", inline=True)
-                embed.add_field(name="Was scheduled for", value=scheduled_time.strftime('%b %d, %I:%M %p'), inline=False)
+                
+                deleted_list = "\n".join([f"• {p['filename']}" for p in deleted_posts[:10]])
+                if len(deleted_posts) > 10:
+                    deleted_list += f"\n_...and {len(deleted_posts) - 10} more_"
+                
+                embed.add_field(name="Deleted", value=deleted_list, inline=False)
+                
+                if not_found:
+                    not_found_list = ", ".join(not_found[:5])
+                    if len(not_found) > 5:
+                        not_found_list += f" (+{len(not_found) - 5} more)"
+                    embed.add_field(name="⚠️ Not Found", value=not_found_list, inline=False)
                 
                 await interaction.followup.send(embed=embed)
             else:
-                await interaction.followup.send(f"❌ Failed to delete post", ephemeral=True)
+                await interaction.followup.send(
+                    f"❌ No matching posts found to delete.\n\nUse `/scheduled {username}` to see available posts.",
+                    ephemeral=True
+                )
         
         @self.tree.command(name="clear_account", description="[ADMIN] Clear ALL posts for an account")
         @app_commands.describe(username="Account to clear completely")
