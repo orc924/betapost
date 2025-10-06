@@ -883,9 +883,7 @@ class AutoRepostBotV2(commands.Bot):
     async def scheduler_loop(self):
         """Background task to process scheduled posts"""
         try:
-            self.logger.info("Scheduler checking for due posts...")
             due_posts = self.scheduling_queue.get_due_posts()
-            self.logger.info(f"Found {len(due_posts)} due posts")
             
             for post in due_posts:
                 try:
