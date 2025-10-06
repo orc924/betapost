@@ -242,21 +242,50 @@ class GoogleDriveMonitor:
         
         return None
     
-    def get_videos_from_folder(self, folder_id: str) -> List[Dict]:
-        """Get all video files from a folder
+    def get_videos_from_folder(self, folder_id: str, recursive: bool = True) -> List[Dict]:
+        """Get all video files from a folder (and optionally subfolders)
+        
+        Args:
+            folder_id: Google Drive folder ID
+            recursive: If True, scans all subfolders recursively (default: True)
         
         Returns:
             List of video file metadata
         """
+        all_videos = []
+        
         try:
-            query = f"'{folder_id}' in parents and (mimeType contains 'video/' or name contains '.mp4') and trashed=false"
+            # Get videos in current folder
+            query = f"'{folder_id}' in parents and (mimeType contains 'video/' or name contains '.mp4' or name contains '.mov' or name contains '.avi') and trashed=false"
             results = self.service.files().list(
                 q=query,
                 pageSize=100,
                 fields="files(id, name, mimeType, createdTime)",
                 orderBy="createdTime desc"
             ).execute()
-            return results.get('files', [])
+            videos = results.get('files', [])
+            all_videos.extend(videos)
+            
+            # If recursive, scan subfolders
+            if recursive:
+                subfolder_query = f"'{folder_id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+                subfolder_results = self.service.files().list(
+                    q=subfolder_query,
+                    pageSize=100,
+                    fields="files(id, name)"
+                ).execute()
+                subfolders = subfolder_results.get('files', [])
+                
+                if subfolders:
+                    self.logger.info(f"🔍 Found {len(subfolders)} subfolders, scanning recursively...")
+                
+                # Recursively scan each subfolder
+                for subfolder in subfolders:
+                    subfolder_videos = self.get_videos_from_folder(subfolder['id'], recursive=True)
+                    all_videos.extend(subfolder_videos)
+            
+            return all_videos
+            
         except Exception as e:
             self.logger.error(f"Error getting videos from folder: {e}")
             return []
