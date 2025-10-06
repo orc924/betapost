@@ -168,7 +168,7 @@ class SchedulingQueue:
                 }
         return None
     
-    def schedule_posts(self, username: str, drive_file_ids: List[str], filenames: List[str], remaining_kpi: Optional[int] = None) -> List[Dict]:
+    def schedule_posts(self, username: str, drive_file_ids: List[str], filenames: List[str], remaining_kpi: Optional[int] = None, platforms: Optional[List[str]] = None) -> List[Dict]:
         """Schedule multiple posts with randomized times
         
         Args:
@@ -176,11 +176,23 @@ class SchedulingQueue:
             drive_file_ids: List of Google Drive file IDs
             filenames: List of filenames
             remaining_kpi: Optional remaining KPI slots for today (if None, schedules all for today)
+            platforms: Optional list of platforms to post to (if None, uses account's default platforms)
         
         Returns:
             List of scheduled post objects
         """
         num_posts = len(drive_file_ids)
+        
+        # Get account info and determine platforms
+        account_manager = AccountManager()
+        account = account_manager.get_account(username)
+        
+        if platforms is None:
+            # Use account's default platforms
+            selected_platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads']) if account else ['tiktok', 'youtube', 'instagram', 'x', 'threads']
+        else:
+            # Use provided platforms
+            selected_platforms = platforms
         
         # Check if user has existing scheduled posts
         existing_posts = [post for post in self.queue if post['username'] == username and post['status'] == 'pending']
@@ -370,7 +382,8 @@ class SchedulingQueue:
                 'status': 'pending',
                 'created_at': datetime.now(self.ny_tz).isoformat(),
                 'posted_at': None,
-                'scheduled_for_day': scheduled_for_day
+                'scheduled_for_day': scheduled_for_day,
+                'platforms': selected_platforms
             }
             
             self.queue.append(post)

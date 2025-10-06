@@ -238,10 +238,11 @@ class AutoRepostBotV2(commands.Bot):
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
         @app_commands.describe(
             drive_link="Google Drive file or folder link",
-            username="Upload-Post account username"
+            username="Upload-Post account username",
+            platform="Platform to schedule to (default: all enabled platforms)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete)
-        async def schedule(interaction: discord.Interaction, drive_link: str, username: str):
+        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
+        async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
@@ -252,6 +253,17 @@ class AutoRepostBotV2(commands.Bot):
             if not account:
                 await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
                 return
+            
+            # Determine target platforms
+            account_platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
+            if platform == 'all':
+                target_platforms = account_platforms
+            else:
+                # Single platform selected - check if it's enabled for this account
+                if platform not in account_platforms:
+                    await interaction.followup.send(f"❌ Platform **{platform}** is not enabled for **{username}**.\nEnabled platforms: {', '.join(account_platforms)}")
+                    return
+                target_platforms = [platform]
             
             try:
                 file_id = self.drive_monitor.extract_file_id_from_link(drive_link)
@@ -291,9 +303,9 @@ class AutoRepostBotV2(commands.Bot):
                 else:
                     remaining_kpi = max(0, remaining_dict - today_scheduled)
                 
-                self.logger.info(f"Scheduling for {username}: {len(videos)} videos, {remaining_kpi} slots available today ({today_scheduled} already scheduled)")
+                self.logger.info(f"Scheduling for {username}: {len(videos)} videos, {remaining_kpi} slots available today ({today_scheduled} already scheduled), platforms: {target_platforms}")
                 
-                scheduled_posts = self.scheduling_queue.schedule_posts(username, file_ids, filenames, remaining_kpi)
+                scheduled_posts = self.scheduling_queue.schedule_posts(username, file_ids, filenames, remaining_kpi, target_platforms)
                 
                 # Check if all files were duplicates
                 if not scheduled_posts:
@@ -309,9 +321,13 @@ class AutoRepostBotV2(commands.Bot):
                 today_posts = [p for p in scheduled_posts if p.get('scheduled_for_day') == 'today']
                 tomorrow_posts = [p for p in scheduled_posts if p.get('scheduled_for_day') == 'tomorrow']
                 
+                # Show platform emojis
+                platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                platform_display = ' '.join([platform_emojis.get(p, '📱') for p in target_platforms])
+                
                 embed = discord.Embed(
                     title=f"✅ Scheduled {len(scheduled_posts)} Video(s)",
-                    description=f"Account: **{username}**" + (f"\n⚠️ Skipped {skipped} duplicate(s)" if skipped > 0 else ""),
+                    description=f"Account: **{username}**\nPlatforms: {platform_display}" + (f"\n⚠️ Skipped {skipped} duplicate(s)" if skipped > 0 else ""),
                     color=discord.Color.blue()
                 )
                 
@@ -885,9 +901,12 @@ class AutoRepostBotV2(commands.Bot):
                         video_path
                     )
                     
-                    # Get account platforms for targeted posting
-                    account = self.account_manager.get_account(username)
-                    account_platforms = account.get('platforms', []) if account else None
+                    # Get platforms from post (allows per-post platform selection)
+                    # If post doesn't have platforms field (legacy posts), fall back to account platforms
+                    post_platforms = post.get('platforms')
+                    if post_platforms is None:
+                        account = self.account_manager.get_account(username)
+                        post_platforms = account.get('platforms', []) if account else []
                     
                     result = await loop.run_in_executor(
                         self.executor,
@@ -895,7 +914,7 @@ class AutoRepostBotV2(commands.Bot):
                         video_path,
                         captions,
                         username,
-                        account_platforms,
+                        post_platforms,
                         file_id  # Pass drive_file_id for assignment validation
                     )
                     
