@@ -301,8 +301,6 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"Sync error: {e}")
         
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
-        @app_commands.autocomplete(username=self.username_autocomplete)
-        @app_commands.autocomplete(platforms=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
             # Log command receipt
             self.logger.info(f"📥 SCHEDULE COMMAND START: user={username}, platforms={platforms}")
