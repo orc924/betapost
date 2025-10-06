@@ -6,9 +6,8 @@
     "scheduled_folder_id": null,
     "posted_folder_id": null,
     "platforms": [
-      "tiktok",
       "youtube",
-      "instagram"
+      "tiktok"
     ],
     "created_at": "2025-10-05T11:47:12.182177-04:00"
   },
