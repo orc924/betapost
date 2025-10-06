@@ -38,7 +38,7 @@
     "drive_file_id": "14PRyjkt96-za4JeJEh7uUrR7ren2ls5r",
     "filename": "20251004_1500_01k6q3nsfne8cabajq6wdd12tk.mp4",
     "scheduled_at": "2025-10-06T11:16:46.718271-04:56",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T12:12:01.842557-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
@@ -46,7 +46,10 @@
       "tiktok",
       "instagram",
       "threads"
-    ]
+    ],
+    "processing_started_at": "2025-10-06T08:36:36.597357-04:00",
+    "error": "400 Client Error: Bad Request for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T08:37:01.286552-04:00"
   },
   {
     "id": "ace50d58-ee39-42eb-b5bf-b9a4041417b2",
