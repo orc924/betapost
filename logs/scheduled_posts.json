@@ -158,11 +158,13 @@
     "drive_file_id": "1mQNpTfochWLRW4sTeVibg6o8M1hnwmIl",
     "filename": "20251005_1536_01k6sqjkb3epqa628fymdggsbm.mp4",
     "scheduled_at": "2025-10-05T20:33:31.877167-04:00",
-    "status": "processing",
+    "status": "failed",
     "created_at": "2025-10-05T16:13:51.788926-04:00",
     "posted_at": null,
     "scheduled_for_day": "today",
-    "processing_started_at": "2025-10-06T01:04:21.254992-04:00"
+    "processing_started_at": "2025-10-06T01:04:21.254992-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:04:44.461493-04:00"
   },
   {
     "id": "c1e2caf6-5f2b-4a34-821e-aacdb8f2f77d",
@@ -170,10 +172,11 @@
     "drive_file_id": "1QcbZSaV-xJ_OuYmoXWh7noWe-BJixPKD",
     "filename": "19700121_1544_68df45953a10819185833fd7cf1d9464.mp4",
     "scheduled_at": "2025-10-05T21:15:29.907876-04:00",
-    "status": "pending",
+    "status": "processing",
     "created_at": "2025-10-05T16:13:51.789079-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:04:44.464894-04:00"
   },
   {
     "id": "faba25f2-c3f3-4f19-8ed4-e90042df79c4",
@@ -181,10 +184,13 @@
     "drive_file_id": "1foAlhysxsWftABjLgi6ks1GUeX1hwPzI",
     "filename": "20251004_1452_01k6q2xas1fy4at130j50zbhc6.mp4",
     "scheduled_at": "2025-10-05T22:12:56.938584-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T16:13:51.789233-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:04:52.916404-04:00",
+    "error": "400 Client Error: Bad Request for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:05:11.303789-04:00"
   },
   {
     "id": "ab491fce-d89f-4682-9e07-bd087a98f229",
@@ -192,9 +198,10 @@
     "drive_file_id": "1zkcGyM4J8Zc2rB7PW8kWi5FkKb_543JA",
     "filename": "20251004_1453_01k6q34p46f64smh7k8s4sgyen.mp4",
     "scheduled_at": "2025-10-05T23:18:15.969292-04:00",
-    "status": "pending",
+    "status": "processing",
     "created_at": "2025-10-05T16:13:51.789363-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:05:11.308404-04:00"
   }
 ]
