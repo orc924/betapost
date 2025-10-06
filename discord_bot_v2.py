@@ -226,28 +226,26 @@ class AutoRepostBotV2(commands.Bot):
             return [app_commands.Choice(name="aifunnymeme", value="aifunnymeme")]
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for platform parameter"""
-        try:
-            platforms = [
-                ('All Platforms', 'all'),
-                ('TikTok', 'tiktok'),
-                ('YouTube', 'youtube'),
-                ('Instagram', 'instagram'),
-                ('X (Twitter)', 'x'),
-                ('Threads', 'threads')
-            ]
-            
-            if not current:
-                return [app_commands.Choice(name=name, value=value) for name, value in platforms]
-            
-            return [
-                app_commands.Choice(name=name, value=value)
-                for name, value in platforms
-                if current.lower() in name.lower() or current.lower() in value.lower()
-            ]
-        except Exception as e:
-            self.logger.error(f"Platform autocomplete error: {e}")
-            return [app_commands.Choice(name='All Platforms', value='all')]
+        """Autocomplete function for platform parameter - hardcoded, instant"""
+        # Hardcoded list - no I/O, instant response
+        platforms = [
+            ('All Platforms', 'all'),
+            ('TikTok', 'tiktok'),
+            ('YouTube', 'youtube'),
+            ('Instagram', 'instagram'),
+            ('X (Twitter)', 'x'),
+            ('Threads', 'threads')
+        ]
+        
+        if not current:
+            return [app_commands.Choice(name=name, value=value) for name, value in platforms]
+        
+        current_lower = current.lower()
+        return [
+            app_commands.Choice(name=name, value=value)
+            for name, value in platforms
+            if current_lower in name.lower() or current_lower in value.lower()
+        ][:25]
     
     async def setup_hook(self):
         """Setup hook to register slash commands"""
