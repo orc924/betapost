@@ -103,7 +103,11 @@ class SchedulingQueue:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
     def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None) -> Dict:
-        """Check if a file ID is already in the queue for the same platforms with pending or posted status
+        """Check if a file ID is already in the queue OR posting history for the same platforms
+        
+        This is the MASTER duplicate prevention check. It checks:
+        1. Current queue (pending, posted, processing)
+        2. Posting history (previously uploaded videos)
         
         Args:
             drive_file_id: Google Drive file ID to check
@@ -112,11 +116,12 @@ class SchedulingQueue:
             
         Returns:
             Dict with:
-            - 'exists': bool - True if file exists in queue for same platforms
+            - 'exists': bool - True if file exists in queue/history for same platforms
             - 'username': str - Account that has the file (if exists)
             - 'status': str - Current status (if exists)
             - 'is_conflict': bool - True if file assigned to different account than requested
         """
+        # STEP 1: Check current queue
         for post in self.queue:
             if post['drive_file_id'] == drive_file_id and post['status'] in ['pending', 'posted', 'processing']:
                 # Check if it's the same account
@@ -138,6 +143,41 @@ class SchedulingQueue:
                     'is_conflict': is_conflict,
                     'message': f"File {drive_file_id} already {post['status']} for {post['username']} on platforms: {', '.join(post.get('platforms', []))}"
                 }
+        
+        # STEP 2: Check posting history (CRITICAL for preventing re-uploads)
+        history_file = "logs/posting_history.json"
+        if os.path.exists(history_file):
+            try:
+                with open(history_file, 'r') as f:
+                    history = json.load(f)
+                
+                history_posts = history.get('posts', [])
+                for hist_entry in history_posts:
+                    hist_drive_id = hist_entry.get('drive_file_id')
+                    hist_username = hist_entry.get('username')
+                    
+                    if hist_drive_id == drive_file_id:
+                        # Found in history - check account and platform match
+                        is_conflict = username and hist_username and hist_username != username
+                        
+                        # If platforms specified, check overlap
+                        if platforms:
+                            hist_platforms = hist_entry.get('platforms', [])
+                            platform_overlap = any(p in hist_platforms for p in platforms)
+                            if not platform_overlap:
+                                # No platform overlap, continue checking
+                                continue
+                        
+                        return {
+                            'exists': True,
+                            'username': hist_username or 'Unknown',
+                            'status': 'posted',
+                            'is_conflict': is_conflict,
+                            'message': f"File {drive_file_id} already posted for {hist_username} on platforms: {', '.join(hist_entry.get('platforms', []))}"
+                        }
+            except Exception as e:
+                self.logger.error(f"Error checking posting history: {e}")
+        
         return {'exists': False, 'is_conflict': False}
     
     def is_file_assigned_to_account(self, drive_file_id: str, username: str) -> bool:

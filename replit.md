@@ -6,10 +6,11 @@ This project is a multi-account automated video distribution system designed for
 
 ## Recent Changes (October 2025)
 
+- **Bulletproof Duplicate Prevention (Oct 6)**: Fixed critical bug where videos could be re-uploaded after being posted. The duplicate checker now consults BOTH the queue AND posting history, creating permanent memory of all uploaded videos. This prevents the same video from being posted twice, even after it's removed from the active queue.
 - **Queue Safety System (Oct 6)**: Implemented comprehensive queue safety mechanisms to prevent old/wrong videos from being posted:
   - Auto-reset stuck "processing" posts on startup (5-minute timeout)
   - New `/clear_account` command for emergency queue cleanup (removes ALL posts for an account)
-  - Enhanced duplicate prevention checking drive_file_id + username + platforms
+  - Enhanced duplicate prevention checking drive_file_id + username + platforms across queue AND history
   - Startup diagnostics to detect and handle edge cases
 - **Robust Duplicate Prevention (Oct 6)**: Comprehensive failsafe to prevent the same video from being posted twice. The system checks both the scheduling queue AND posting history before uploading, comparing drive_file_id, username, and platforms to block duplicates.
 - **Platform Selection for Scheduled Posts**: Users can now select specific platforms for each scheduled post using the `/schedule` command. Options include all platforms, or individual selection of TikTok, YouTube, Instagram, X (Twitter), or Threads.
