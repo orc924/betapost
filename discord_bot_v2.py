@@ -735,7 +735,6 @@ class AutoRepostBotV2(commands.Bot):
             username="Account username",
             limit="Daily post limit (0 for unlimited, 1-100 for limit)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete)
         async def set_kpi(interaction: discord.Interaction, username: str, limit: int):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
