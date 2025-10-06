@@ -249,10 +249,10 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(
             drive_link="Google Drive file or folder link",
             username="Upload-Post account username",
-            platform="Platform to schedule to (default: all enabled platforms)"
+            platforms="Platforms (e.g., 'tiktok,instagram' or 'all' for all enabled platforms)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
-        async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
@@ -267,14 +267,22 @@ class AutoRepostBotV2(commands.Bot):
             
             # Determine target platforms
             account_platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
-            if platform == 'all':
+            if platforms == 'all':
                 target_platforms = account_platforms
             else:
-                # Single platform selected - check if it's enabled for this account
-                if platform not in account_platforms:
-                    await interaction.followup.send(f"❌ Platform **{platform}** is not enabled for **{username}**.\nEnabled platforms: {', '.join(account_platforms)}")
+                # Parse comma-separated platforms (e.g., "tiktok,instagram,youtube")
+                requested_platforms = [p.strip().lower() for p in platforms.split(',')]
+                
+                # Validate all requested platforms are enabled for this account
+                invalid_platforms = [p for p in requested_platforms if p not in account_platforms]
+                if invalid_platforms:
+                    await interaction.followup.send(
+                        f"❌ Platform(s) **{', '.join(invalid_platforms)}** not enabled for **{username}**.\n"
+                        f"Enabled platforms: {', '.join(account_platforms)}\n\n"
+                        f"💡 Tip: Use comma-separated values like 'tiktok,instagram' or 'all' for all platforms"
+                    )
                     return
-                target_platforms = [platform]
+                target_platforms = requested_platforms
             
             try:
                 # Run blocking Google Drive operations in background thread

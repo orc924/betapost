@@ -102,29 +102,41 @@ class SchedulingQueue:
         else:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
-    def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None) -> Dict:
-        """Check if a file ID is already in the queue with pending or posted status
+    def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None) -> Dict:
+        """Check if a file ID is already in the queue for the same platforms with pending or posted status
         
         Args:
             drive_file_id: Google Drive file ID to check
             username: Optional account username to check for specific account ownership
+            platforms: Optional list of platforms to check (if None, checks any platforms)
             
         Returns:
             Dict with:
-            - 'exists': bool - True if file exists in queue
+            - 'exists': bool - True if file exists in queue for same platforms
             - 'username': str - Account that has the file (if exists)
             - 'status': str - Current status (if exists)
             - 'is_conflict': bool - True if file assigned to different account than requested
         """
         for post in self.queue:
             if post['drive_file_id'] == drive_file_id and post['status'] in ['pending', 'posted', 'processing']:
+                # Check if it's the same account
                 is_conflict = username and post['username'] != username
+                
+                # If platforms specified, check if there's overlap
+                if platforms:
+                    post_platforms = post.get('platforms', [])
+                    # Check if there's any platform overlap
+                    platform_overlap = any(p in post_platforms for p in platforms)
+                    if not platform_overlap:
+                        # No platform overlap, so not a duplicate
+                        continue
+                
                 return {
                     'exists': True,
                     'username': post['username'],
                     'status': post['status'],
                     'is_conflict': is_conflict,
-                    'message': f"File {drive_file_id} already {post['status']} for {post['username']}"
+                    'message': f"File {drive_file_id} already {post['status']} for {post['username']} on platforms: {', '.join(post.get('platforms', []))}"
                 }
         return {'exists': False, 'is_conflict': False}
     
@@ -278,7 +290,7 @@ class SchedulingQueue:
         skipped_count = 0
         
         for file_id, filename in zip(drive_file_ids, filenames):
-            assignment_check = self.is_file_already_scheduled_or_posted(file_id, username)
+            assignment_check = self.is_file_already_scheduled_or_posted(file_id, username, selected_platforms)
             
             if assignment_check['exists']:
                 if assignment_check['is_conflict']:
