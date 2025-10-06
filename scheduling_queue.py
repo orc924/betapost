@@ -449,6 +449,7 @@ class SchedulingQueue:
                     )
                     
                     session.add(new_post)
+                    session.flush()
                     
                     post_dict = {
                         'id': str(new_post.id),
@@ -667,6 +668,24 @@ class SchedulingQueue:
                 return count
         except SQLAlchemyError as e:
             self.logger.error(f"Error counting scheduled posts for today: {e}")
+            return 0
+    
+    def count_posts_for_username(self, username: str) -> int:
+        """Count total scheduled posts for a username
+        
+        Used to verify database saves after scheduling operations
+        """
+        try:
+            with SessionLocal() as session:
+                account = session.query(Account).filter(Account.username == username).first()
+                if not account:
+                    return 0
+                return session.query(ScheduledPost).filter(
+                    ScheduledPost.account_id == account.id,
+                    ScheduledPost.status == 'pending'
+                ).count()
+        except Exception as e:
+            self.logger.error(f"Error counting posts: {e}")
             return 0
     
     def update_post_status(self, post_id: str, status: str, posted_at: Optional[datetime] = None):

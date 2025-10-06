@@ -20,6 +20,7 @@ from ai_caption_generator import AICaptionGenerator
 from safe_uploader import SafeMultiPlatformUploader
 from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
+from database import SessionLocal, ScheduledPost, Account
 
 
 class ScheduleView(View):
@@ -404,14 +405,40 @@ class AutoRepostBotV2(commands.Bot):
                 
                 self.logger.info(f"Scheduling for {username}: {len(videos)} videos, {remaining_kpi} slots available today ({today_scheduled} already scheduled), platforms: {target_platforms}")
                 
+                # Capture baseline count BEFORE scheduling
+                loop = asyncio.get_event_loop()
+                count_before = await loop.run_in_executor(
+                    self.executor,
+                    self.scheduling_queue.count_posts_for_username,
+                    username
+                )
+                
                 scheduled_posts = self.scheduling_queue.schedule_posts(username, file_ids, filenames, remaining_kpi, target_platforms)
                 
-                # Check if all files were duplicates
+                # Verify posts were saved by comparing delta
+                count_after = await loop.run_in_executor(
+                    self.executor,
+                    self.scheduling_queue.count_posts_for_username,
+                    username
+                )
+                
+                expected_added = len(scheduled_posts)
+                actual_added = count_after - count_before
+                
+                if expected_added > 0 and actual_added < expected_added:
+                    await interaction.followup.send(
+                        f"❌ **Schedule Save Failed**\n\n"
+                        f"Expected to add {expected_added} videos but only {actual_added} were saved.\n"
+                        f"Database had {count_before} posts before, {count_after} after.\n\n"
+                        f"Please try again or use `/scheduled {username}` to check."
+                    )
+                    return
+                
                 if not scheduled_posts:
                     await interaction.followup.send(
                         f"⚠️ **No videos scheduled!**\n\n"
                         f"All {len(videos)} video(s) are already scheduled or posted for **{username}**.\n"
-                        f"Use `/debug_duplicates` to check for duplicates in the queue."
+                        f"Use `/scheduled {username}` to check the current queue."
                     )
                     return
                 
@@ -425,8 +452,8 @@ class AutoRepostBotV2(commands.Bot):
                 platform_display = ' '.join([platform_emojis.get(p, '📱') for p in target_platforms])
                 
                 embed = discord.Embed(
-                    title=f"✅ Scheduled {len(scheduled_posts)} Video(s)",
-                    description=f"Account: **{username}**\nPlatforms: {platform_display}" + (f"\n⚠️ Skipped {skipped} duplicate(s)" if skipped > 0 else ""),
+                    title=f"✅ Scheduled and verified {actual_added} Video(s)",
+                    description=f"Account: **{username}**\nPlatforms: {platform_display}\n📊 Queue: {count_before} → {count_after} posts" + (f"\n⚠️ Skipped {skipped} duplicate(s)" if skipped > 0 else ""),
                     color=discord.Color.blue()
                 )
                 
