@@ -84,14 +84,16 @@ class SafeMultiPlatformUploader:
         self.logger.warning(f"No username provided for platform check, allowing post")
         return True
     
-    def _record_post(self, platforms: List[str], video_path: str, result: Dict):
-        """Record a post in history"""
+    def _record_post(self, platforms: List[str], video_path: str, result: Dict, username: str = None, drive_file_id: str = None):
+        """Record a post in history with drive_file_id for duplicate prevention"""
         history = self._get_posting_history()
         
         post_record = {
             'timestamp': datetime.now().isoformat(),
             'platforms': platforms,
             'video': os.path.basename(video_path),
+            'username': username,  # Track which account posted
+            'drive_file_id': drive_file_id,  # CRITICAL: For duplicate prevention
             'success': result.get('success', False),
             'response': result.get('response', {})
         }
@@ -218,31 +220,33 @@ class SafeMultiPlatformUploader:
         
         # CRITICAL CHECK 2: Check posting history to prevent duplicate uploads
         # This catches cases where video was posted before but removed from queue
-        if drive_file_id and platforms:
+        # Check runs if drive_file_id provided AND platforms is not None (even if empty list)
+        if drive_file_id and platforms is not None:
             history = self._get_posting_history()
             
             for post in history.get('posts', []):
-                # Check if this exact file was posted to this account before
-                post_response = post.get('response', {})
+                # First check: match by drive_file_id directly (NEW format with field)
+                posted_file_id = post.get('drive_file_id')
+                posted_username = post.get('username')
                 
-                # Extract drive_file_id from various response formats
-                posted_file_id = None
-                if isinstance(post_response, dict):
-                    # Check in metadata or direct field
-                    posted_file_id = post_response.get('drive_file_id') or post_response.get('file_id')
-                    
-                    # Check in results metadata
-                    if not posted_file_id and 'results' in post_response:
-                        for platform_result in post_response['results'].values():
-                            if isinstance(platform_result, dict):
-                                metadata = platform_result.get('prevalidation_metadata', {})
-                                if metadata:
-                                    posted_file_id = metadata.get('drive_file_id')
-                                    if posted_file_id:
-                                        break
+                # Legacy check: extract from response if not in new format
+                if not posted_file_id:
+                    post_response = post.get('response', {})
+                    if isinstance(post_response, dict):
+                        posted_file_id = post_response.get('drive_file_id') or post_response.get('file_id')
+                        
+                        # Check in results metadata
+                        if not posted_file_id and 'results' in post_response:
+                            for platform_result in post_response['results'].values():
+                                if isinstance(platform_result, dict):
+                                    metadata = platform_result.get('prevalidation_metadata', {})
+                                    if metadata:
+                                        posted_file_id = metadata.get('drive_file_id')
+                                        if posted_file_id:
+                                            break
                 
-                # If we found a match and it was successful, block the duplicate
-                if posted_file_id == drive_file_id and post.get('success'):
+                # If we found a match for this file and account, check platforms
+                if posted_file_id == drive_file_id and posted_username == username and post.get('success'):
                     posted_platforms = post.get('platforms', [])
                     
                     # Check if there's platform overlap
@@ -250,7 +254,7 @@ class SafeMultiPlatformUploader:
                         overlap = [p for p in platforms if p in posted_platforms]
                         return {
                             'valid': False,
-                            'message': f"Video already posted to {', '.join(overlap)} for {username}. Preventing duplicate upload."
+                            'message': f"🚫 Video already posted to {', '.join(overlap)} for {username}. Preventing duplicate upload."
                         }
         
         return {'valid': True, 'message': f'File assignment valid for {username}'}
@@ -274,6 +278,10 @@ class SafeMultiPlatformUploader:
                 self.logger.error(f"Video file not found: {video_path}")
                 return {'success': False, 'error': 'Video file not found'}
             
+            # CRITICAL: Default platforms BEFORE validation so duplicate check works
+            if platforms is None:
+                platforms = self.enabled_platforms.copy()
+            
             # Validate file assignment if drive_file_id provided - includes duplicate check
             if drive_file_id:
                 validation = self.validate_file_assignment(drive_file_id, username, platforms)
@@ -285,9 +293,6 @@ class SafeMultiPlatformUploader:
                         'duplicate_prevented': True  # Flag to indicate this was a duplicate
                     }
                 self.logger.info(f"File assignment validated: {validation['message']}")
-            
-            if platforms is None:
-                platforms = self.enabled_platforms.copy()
             
             # Use accumulated skipped list from previous retries, or create new one
             if _accumulated_skipped is None:
@@ -467,7 +472,7 @@ class SafeMultiPlatformUploader:
                     'platform_urls': platform_urls
                 }
             
-            self._record_post(allowed_platforms, video_path, result)
+            self._record_post(allowed_platforms, video_path, result, username, drive_file_id)
             
             return result
             
