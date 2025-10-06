@@ -1315,15 +1315,6 @@ class AutoRepostBotV2(commands.Bot):
         print(f'✅ Bot is ready! Logged in as {self.user.name}')
         print(f'📅 Scheduler is running (checking every minute)')
         
-        # NUCLEAR OPTION: Force clear and re-sync commands to fix Discord cache
-        try:
-            self.tree.clear_commands(guild=None)
-            await self.tree.sync()
-            self.logger.info("✅ Force-cleared and re-synced slash commands")
-            print("✅ Slash commands refreshed (cache cleared)")
-        except Exception as e:
-            self.logger.error(f"Command sync error: {e}")
-        
         stuck_count = self.scheduling_queue.reset_stuck_processing_posts(timeout_minutes=5)
         if stuck_count > 0:
             self.logger.warning(f"Reset {stuck_count} stuck processing posts on startup")
