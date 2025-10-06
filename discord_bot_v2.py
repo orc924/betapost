@@ -247,6 +247,46 @@ class AutoRepostBotV2(commands.Bot):
             if current_lower in name.lower() or current_lower in value.lower()
         ][:25]
     
+    async def filename_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """Autocomplete for filenames - shows files for selected username and platform"""
+        try:
+            # Get the username and platform from the interaction namespace
+            namespace = interaction.namespace
+            username = getattr(namespace, 'username', None)
+            platform = getattr(namespace, 'platform', 'all')
+            
+            if not username:
+                return [app_commands.Choice(name="Select username first", value="")]
+            
+            # Get posts for this user
+            posts = self.scheduling_queue.get_user_scheduled_posts(username)
+            
+            if not posts:
+                return [app_commands.Choice(name="No posts scheduled", value="")]
+            
+            # Filter by platform if not 'all'
+            if platform and platform != 'all':
+                posts = [p for p in posts if platform in p.get('platforms', [])]
+            
+            if not posts:
+                return [app_commands.Choice(name=f"No posts on {platform}", value="")]
+            
+            # Get unique filenames
+            filenames = list(set([p['filename'] for p in posts]))
+            filenames.sort()
+            
+            # Filter by current input
+            if current:
+                current_lower = current.lower()
+                filenames = [f for f in filenames if current_lower in f.lower()]
+            
+            # Return as choices (max 25)
+            return [app_commands.Choice(name=f, value=f) for f in filenames[:25]]
+            
+        except Exception as e:
+            self.logger.error(f"Filename autocomplete error: {e}")
+            return [app_commands.Choice(name="Error loading files", value="")]
+    
     async def setup_hook(self):
         """Setup hook to register slash commands"""
         
@@ -936,9 +976,13 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(
             username="Account username",
             platform="Platform to filter by",
-            filenames="Comma-separated filenames to delete (e.g., video1.mp4, video2.mp4)"
+            filenames="Select filename(s) or type comma-separated (e.g., video1.mp4, video2.mp4)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
+        @app_commands.autocomplete(
+            username=self.username_autocomplete, 
+            platform=self.platform_autocomplete,
+            filenames=self.filename_autocomplete
+        )
         async def delete_post(interaction: discord.Interaction, username: str, platform: str, filenames: str):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
