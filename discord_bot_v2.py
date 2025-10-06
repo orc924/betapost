@@ -260,14 +260,18 @@ class AutoRepostBotV2(commands.Bot):
             username="Upload-Post account username",
             platforms="Platforms (e.g., 'tiktok,instagram' or 'all' for all enabled platforms)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete, platforms=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
-            if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+            # Defer IMMEDIATELY before anything else
+            try:
+                await interaction.response.defer()
+            except discord.errors.NotFound:
+                # Interaction already expired - command took too long
+                self.logger.error("Schedule command: Interaction expired before defer")
                 return
             
-            # Defer immediately before any blocking operations
-            await interaction.response.defer()
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
             
             account = self.account_manager.get_account(username)
             if not account:
