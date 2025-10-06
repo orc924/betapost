@@ -114,6 +114,120 @@ class SchedulingQueue:
         else:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
+    def _get_all_occupied_slots(self, session, exclude_account_id: Optional[int] = None) -> List[Dict]:
+        """Get all occupied time slots across ALL accounts (for global collision detection)
+        
+        Args:
+            session: Database session
+            exclude_account_id: Optional account ID to exclude from results
+        
+        Returns:
+            List of dicts with 'username', 'scheduled_at', 'account_id'
+        """
+        query = session.query(ScheduledPost, Account).join(Account).filter(
+            ScheduledPost.status == 'pending'
+        )
+        
+        if exclude_account_id:
+            query = query.filter(ScheduledPost.account_id != exclude_account_id)
+        
+        posts = query.all()
+        
+        occupied_slots = []
+        for post, account in posts:
+            occupied_slots.append({
+                'username': account.username,
+                'scheduled_at': post.scheduled_at,
+                'account_id': post.account_id
+            })
+        
+        occupied_slots.sort(key=lambda x: x['scheduled_at'])
+        return occupied_slots
+    
+    def _check_global_time_collision(self, proposed_time: datetime, occupied_slots: List[Dict], 
+                                      min_gap_minutes: int = 5) -> Optional[Dict]:
+        """Check if proposed time conflicts with any existing post (within min_gap_minutes)
+        
+        Args:
+            proposed_time: Time to check for collisions
+            occupied_slots: List of occupied time slots from _get_all_occupied_slots()
+            min_gap_minutes: Minimum gap required between posts (default 5 minutes)
+        
+        Returns:
+            Dict with collision info if conflict found, None otherwise
+        """
+        for slot in occupied_slots:
+            time_diff = abs((proposed_time - slot['scheduled_at']).total_seconds() / 60)
+            
+            if time_diff < min_gap_minutes:
+                return {
+                    'conflict_with': slot['username'],
+                    'conflict_time': slot['scheduled_at'],
+                    'gap_minutes': time_diff
+                }
+        
+        return None
+    
+    def _find_next_available_slot(self, initial_time: datetime, occupied_slots: List[Dict], 
+                                   min_gap_minutes: int = 5, max_attempts: int = 50) -> datetime:
+        """Find next available time slot that doesn't conflict with any existing posts
+        
+        Args:
+            initial_time: Starting time to search from
+            occupied_slots: List of occupied time slots
+            min_gap_minutes: Minimum gap required between posts (default 5 minutes)
+            max_attempts: Maximum number of attempts to find a slot
+        
+        Returns:
+            Safe datetime that doesn't conflict with any existing posts
+        """
+        proposed_time = initial_time
+        
+        for attempt in range(max_attempts):
+            collision = self._check_global_time_collision(proposed_time, occupied_slots, min_gap_minutes)
+            
+            if not collision:
+                if attempt > 0:
+                    self.logger.info(
+                        f"✅ Found safe slot after {attempt} attempts: "
+                        f"{proposed_time.strftime('%I:%M %p')} (moved {int((proposed_time - initial_time).total_seconds() / 60)} min from original)"
+                    )
+                return proposed_time
+            
+            advance_minutes = random.randint(5, 15)
+            proposed_time = proposed_time + timedelta(minutes=advance_minutes)
+            
+            self.logger.debug(
+                f"⚠️ Collision detected with {collision['conflict_with']} at "
+                f"{collision['conflict_time'].strftime('%I:%M %p')} (gap: {collision['gap_minutes']:.1f} min). "
+                f"Advancing {advance_minutes} min..."
+            )
+        
+        self.logger.warning(
+            f"⚠️ Failed to find collision-free slot after {max_attempts} attempts. "
+            f"Rolling to next day at 9:00 AM to guarantee safety."
+        )
+        
+        next_day_9am = proposed_time.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        proposed_time = next_day_9am
+        
+        while True:
+            collision = self._check_global_time_collision(proposed_time, occupied_slots, min_gap_minutes)
+            
+            if not collision:
+                self.logger.warning(
+                    f"✅ Found safe slot on next day: {proposed_time.strftime('%b %d, %I:%M %p')} "
+                    f"(posts spilled to next day due to schedule congestion)"
+                )
+                return proposed_time
+            
+            proposed_time = proposed_time + timedelta(minutes=5)
+            
+            self.logger.debug(
+                f"⚠️ Next-day collision with {collision['conflict_with']} at "
+                f"{collision['conflict_time'].strftime('%I:%M %p')}. Advancing 5 min..."
+            )
+    
     def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None) -> Dict:
         """Check if a file ID is already in the queue OR posting history for THIS ACCOUNT ONLY
         
@@ -401,6 +515,9 @@ class SchedulingQueue:
                         tomorrow_times = self._generate_schedule_times_from_start(remaining_posts, tomorrow_9am)
                         all_times.extend(tomorrow_times)
                 
+                occupied_slots = self._get_all_occupied_slots(session, exclude_account_id=db_account.id)
+                self.logger.info(f"🔍 Global collision check: Found {len(occupied_slots)} occupied slots from other accounts")
+                
                 scheduled_posts = []
                 
                 for i, (file_id, filename) in enumerate(zip(drive_file_ids, filenames)):
@@ -408,20 +525,32 @@ class SchedulingQueue:
                         self.logger.warning(f"Not enough time slots generated for all posts")
                         break
                     
-                    scheduled_time = all_times[i]
+                    proposed_time = all_times[i]
                     
-                    time_collision = session.query(ScheduledPost).filter(
+                    same_account_collision = session.query(ScheduledPost).filter(
                         ScheduledPost.account_id == db_account.id,
                         ScheduledPost.status == 'pending',
-                        ScheduledPost.scheduled_at == scheduled_time
+                        ScheduledPost.scheduled_at == proposed_time
                     ).first()
                     
-                    if time_collision:
+                    if same_account_collision:
                         self.logger.warning(
-                            f"⚠️ Time slot collision detected: {username} already has post at {scheduled_time.strftime('%I:%M %p %Z')}"
+                            f"⚠️ Same-account collision: {username} already has post at {proposed_time.strftime('%I:%M %p %Z')}"
                         )
-                        self.logger.info(f"Skipping {filename} due to time collision, will use next available slot")
+                        self.logger.info(f"Skipping {filename} due to same-account collision")
                         continue
+                    
+                    global_collision = self._check_global_time_collision(proposed_time, occupied_slots, min_gap_minutes=5)
+                    
+                    if global_collision:
+                        self.logger.info(
+                            f"⚠️ Cross-account collision: {username}'s post at {proposed_time.strftime('%I:%M %p')} "
+                            f"conflicts with {global_collision['conflict_with']} (gap: {global_collision['gap_minutes']:.1f} min)"
+                        )
+                        scheduled_time = self._find_next_available_slot(proposed_time, occupied_slots, min_gap_minutes=5)
+                        self.logger.info(f"✅ Resolved: Moved {username}'s post to {scheduled_time.strftime('%I:%M %p')}")
+                    else:
+                        scheduled_time = proposed_time
                     
                     today_cutoff = first_slot.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
                     if scheduled_time < today_cutoff:
@@ -442,6 +571,13 @@ class SchedulingQueue:
                     
                     session.add(new_post)
                     session.flush()
+                    
+                    occupied_slots.append({
+                        'username': username,
+                        'scheduled_at': scheduled_time,
+                        'account_id': db_account.id
+                    })
+                    occupied_slots.sort(key=lambda x: x['scheduled_at'])
                     
                     post_dict = {
                         'id': str(new_post.id),
