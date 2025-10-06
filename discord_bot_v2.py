@@ -480,10 +480,12 @@ class AutoRepostBotV2(commands.Bot):
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
+            await interaction.response.defer()
+            
             if username:
                 status = self.account_manager.get_kpi_status(username)
                 if not status:
-                    await interaction.response.send_message(f"❌ Account **{username}** not found.", ephemeral=True)
+                    await interaction.followup.send(f"❌ Account **{username}** not found.", ephemeral=True)
                     return
                 
                 color = discord.Color.green() if status['can_post'] else discord.Color.red()
@@ -515,11 +517,11 @@ class AutoRepostBotV2(commands.Bot):
                     inline=False
                 )
                 
-                await interaction.response.send_message(embed=embed)
+                await interaction.followup.send(embed=embed)
             else:
                 accounts = self.account_manager.list_accounts()
                 if not accounts:
-                    await interaction.response.send_message("📭 No accounts configured yet.", ephemeral=True)
+                    await interaction.followup.send("📭 No accounts configured yet.", ephemeral=True)
                     return
                 
                 embed = discord.Embed(title="📊 All Account KPIs (Per Platform)", color=discord.Color.blue())
@@ -538,7 +540,7 @@ class AutoRepostBotV2(commands.Bot):
                     value = " | ".join(platform_summary) + f"\nTotal: {status['total_posts']} posts"
                     embed.add_field(name=acc, value=value, inline=False)
                 
-                await interaction.response.send_message(embed=embed)
+                await interaction.followup.send(embed=embed)
         
         @self.tree.command(name="set_kpi", description="Set daily post limit for an account (0 = unlimited)")
         @app_commands.describe(
@@ -654,6 +656,8 @@ class AutoRepostBotV2(commands.Bot):
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
+            await interaction.response.defer()
+            
             accounts = self.account_manager.list_accounts()
             all_pending = self.scheduling_queue.get_pending_posts()
             
@@ -715,7 +719,7 @@ class AutoRepostBotV2(commands.Bot):
                         field_name = f"📊 Accounts {i+1}-{min(i+accounts_per_field, len(accounts))}" if len(accounts) > accounts_per_field else "📊 24-Hour KPIs"
                         embed.add_field(name=field_name, value=kpi_status, inline=False)
             
-            await interaction.response.send_message(embed=embed)
+            await interaction.followup.send(embed=embed)
         
         @self.tree.command(name="debug_duplicates", description="[DEBUG] Check for duplicate file IDs in schedule")
         async def debug_duplicates(interaction: discord.Interaction):
