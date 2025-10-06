@@ -192,11 +192,21 @@ class AutoRepostBotV2(commands.Bot):
         
         self.logger = logging.getLogger('AutoRepostBotV2')
         self.executor = ThreadPoolExecutor(max_workers=2)
+        
+        # Cache for fast autocomplete (updated every 60s)
+        self._accounts_cache = []
+        self._accounts_cache_time = 0
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter"""
+        """Autocomplete function for username parameter - MUST be instant"""
         try:
-            accounts = self.account_manager.list_accounts()
+            # Use cached accounts for speed (refresh every 60s)
+            import time
+            if time.time() - self._accounts_cache_time > 60:
+                self._accounts_cache = self.account_manager.list_accounts()
+                self._accounts_cache_time = time.time()
+            
+            accounts = self._accounts_cache
             if not accounts:
                 return []
             
