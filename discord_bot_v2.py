@@ -187,35 +187,52 @@ class AutoRepostBotV2(commands.Bot):
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for username parameter"""
         try:
+            if not hasattr(self, 'account_manager') or self.account_manager is None:
+                self.logger.warning("Account manager not initialized during autocomplete")
+                return []
+            
             accounts = self.account_manager.list_accounts()
+            if not accounts:
+                return []
+            
             if not current:
                 return [app_commands.Choice(name=account, value=account) for account in accounts][:25]
             
             current_lower = current.lower()
-            return [
+            filtered = [
                 app_commands.Choice(name=account, value=account)
                 for account in accounts
                 if current_lower in account.lower()
             ][:25]
+            
+            return filtered if filtered else []
         except Exception as e:
-            self.logger.error(f"Autocomplete error: {e}")
+            self.logger.error(f"Username autocomplete error: {e}", exc_info=True)
             return []
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter"""
-        platforms = [
-            ('TikTok', 'tiktok'),
-            ('YouTube', 'youtube'),
-            ('Instagram', 'instagram'),
-            ('X (Twitter)', 'x'),
-            ('Threads', 'threads'),
-            ('All Platforms', 'all')
-        ]
-        return [
-            app_commands.Choice(name=name, value=value)
-            for name, value in platforms
-            if current.lower() in name.lower() or current.lower() in value.lower()
-        ]
+        try:
+            platforms = [
+                ('All Platforms', 'all'),
+                ('TikTok', 'tiktok'),
+                ('YouTube', 'youtube'),
+                ('Instagram', 'instagram'),
+                ('X (Twitter)', 'x'),
+                ('Threads', 'threads')
+            ]
+            
+            if not current:
+                return [app_commands.Choice(name=name, value=value) for name, value in platforms]
+            
+            return [
+                app_commands.Choice(name=name, value=value)
+                for name, value in platforms
+                if current.lower() in name.lower() or current.lower() in value.lower()
+            ]
+        except Exception as e:
+            self.logger.error(f"Platform autocomplete error: {e}")
+            return [app_commands.Choice(name='All Platforms', value='all')]
     
     async def setup_hook(self):
         """Setup hook to register slash commands"""
