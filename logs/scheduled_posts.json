@@ -38,10 +38,13 @@
     "drive_file_id": "14PRyjkt96-za4JeJEh7uUrR7ren2ls5r",
     "filename": "20251004_1500_01k6q3nsfne8cabajq6wdd12tk.mp4",
     "scheduled_at": "2025-10-05T20:09:55.736661-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T12:12:01.842557-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:00:25.166695-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:00:51.192718-04:00"
   },
   {
     "id": "ace50d58-ee39-42eb-b5bf-b9a4041417b2",
@@ -49,10 +52,13 @@
     "drive_file_id": "1P2_InE8YoaccIgo7idLXlsxGCxqyXNIB",
     "filename": "20251004_1439_01k6q2e924fw7vfbaqe3zpvepv.mp4",
     "scheduled_at": "2025-10-05T23:04:51.368331-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T12:12:01.842700-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:00:51.194973-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:01:13.051529-04:00"
   },
   {
     "id": "bdbb978f-9ce3-47b5-b763-eb6703e6fe9b",
@@ -60,10 +66,13 @@
     "drive_file_id": "18nARDodcwhOGk0KaYki-qo1n9BjhtCi0",
     "filename": "20251006_0158_01k6ts9fp3ec1s8yq8g9bsfp9m.mp4",
     "scheduled_at": "2025-10-05T23:51:51.368331-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T15:07:45.492766-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:01:13.053754-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:01:37.131952-04:00"
   },
   {
     "id": "c34038c2-16d3-49ce-96e8-598135b026e8",
@@ -71,10 +80,13 @@
     "drive_file_id": "1E9A0FiiFWWLeiEAlElWgF4p4TZT6YO9r",
     "filename": "20251006_0157_01k6tqzrh4fh7v2v5pwd2py378.mp4",
     "scheduled_at": "2025-10-06T00:13:56.526248-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T15:07:45.492925-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:01:37.138195-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:01:53.582253-04:00"
   },
   {
     "id": "1e8e4a3a-055b-4d31-b6dc-6c69e71b60d9",
@@ -82,10 +94,13 @@
     "drive_file_id": "1QqtMcji75WLg4sbAWB72QCWZNX7zWCf-",
     "filename": "20251006_0158_01k6trdvdyfbh9zcpffr92b5ne.mp4",
     "scheduled_at": "2025-10-06T00:26:52.684165-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T15:07:45.493083-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:01:53.586301-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:02:21.201609-04:00"
   },
   {
     "id": "c5322e5c-21f1-4409-88d8-cf0f6e398e8c",
@@ -93,10 +108,13 @@
     "drive_file_id": "1GHCiNFiOQjcQT-D9rzegv-U1f6k5vYbH",
     "filename": "20251006_0157_01k6tqpf8megma3z9trad7gvp5.mp4",
     "scheduled_at": "2025-10-06T00:51:06.842083-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T15:07:45.493311-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:02:21.204355-04:00",
+    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
+    "failed_at": "2025-10-06T01:02:37.691306-04:00"
   },
   {
     "id": "8c115442-e9d2-497a-9fa0-8b00327a1a9f",
@@ -126,10 +144,13 @@
     "drive_file_id": "19_zH9zykl5-9tZhpAKbr5XjaJdvlAoYT",
     "filename": "19700121_1546_68e0c1751a5c8191b189cd97cbaecc8e.mp4",
     "scheduled_at": "2025-10-05T19:30:25.846459-04:00",
-    "status": "pending",
+    "status": "failed",
     "created_at": "2025-10-05T16:13:51.788759-04:00",
-    "posted_at": null,
-    "scheduled_for_day": "today"
+    "posted_at": "2025-10-06T01:04:21.008134-04:00",
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:02:37.699055-04:00",
+    "error": "'list' object has no attribute 'items'",
+    "failed_at": "2025-10-06T01:04:21.253974-04:00"
   },
   {
     "id": "a22c1a59-4311-48d9-bbf8-f34812843aaa",
@@ -137,10 +158,11 @@
     "drive_file_id": "1mQNpTfochWLRW4sTeVibg6o8M1hnwmIl",
     "filename": "20251005_1536_01k6sqjkb3epqa628fymdggsbm.mp4",
     "scheduled_at": "2025-10-05T20:33:31.877167-04:00",
-    "status": "pending",
+    "status": "processing",
     "created_at": "2025-10-05T16:13:51.788926-04:00",
     "posted_at": null,
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "processing_started_at": "2025-10-06T01:04:21.254992-04:00"
   },
   {
     "id": "c1e2caf6-5f2b-4a34-821e-aacdb8f2f77d",
