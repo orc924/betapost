@@ -200,38 +200,25 @@ class AutoRepostBotV2(commands.Bot):
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for username parameter - instant hardcoded list"""
-        import time
-        start = time.time()
-        try:
-            # Hardcoded list of usernames - no database queries, instant response
-            usernames = [
-                "aifunnymeme",
-                "kreatorflow", 
-                "aibrainrottings",
-                "aimemejunkiee",
-                "Vivi",
-                "Melanie",
-                "aimoneyinfluence"
-            ]
-            
-            # Filter by current input
-            if not current:
-                result = [app_commands.Choice(name=u, value=u) for u in usernames]
-            else:
-                current_lower = current.lower()
-                result = [
-                    app_commands.Choice(name=u, value=u)
-                    for u in usernames
-                    if current_lower in u.lower()
-                ][:25]
-            
-            elapsed = time.time() - start
-            self.logger.info(f"username_autocomplete took {elapsed*1000:.1f}ms")
-            return result
-        except Exception as e:
-            elapsed = time.time() - start
-            self.logger.error(f"username_autocomplete failed after {elapsed*1000:.1f}ms: {e}")
-            return []
+        usernames = [
+            "aifunnymeme",
+            "kreatorflow", 
+            "aibrainrottings",
+            "aimemejunkiee",
+            "Vivi",
+            "Melanie",
+            "aimoneyinfluence"
+        ]
+        
+        if not current:
+            return [app_commands.Choice(name=u, value=u) for u in usernames]
+        
+        current_lower = current.lower()
+        return [
+            app_commands.Choice(name=u, value=u)
+            for u in usernames
+            if current_lower in u.lower()
+        ][:25]
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter - hardcoded, instant"""
@@ -321,21 +308,8 @@ class AutoRepostBotV2(commands.Bot):
         )
         @app_commands.autocomplete(username=self.username_autocomplete, platforms=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
-            import time
-            cmd_start = time.time()
-            self.logger.info(f"⏱️ schedule command invoked (defer in {(time.time()-cmd_start)*1000:.1f}ms)")
-            
-            # Defer IMMEDIATELY before anything else
-            try:
-                await interaction.response.defer()
-                self.logger.info(f"⏱️ defer completed in {(time.time()-cmd_start)*1000:.1f}ms")
-            except discord.errors.NotFound:
-                # Interaction already expired - command took too long
-                self.logger.error(f"❌ Schedule command: Interaction expired before defer (took {(time.time()-cmd_start)*1000:.1f}ms)")
-                return
-            except Exception as e:
-                self.logger.error(f"❌ Schedule command: defer failed after {(time.time()-cmd_start)*1000:.1f}ms: {e}")
-                return
+            # Defer IMMEDIATELY - no logs, no delays
+            await interaction.response.defer()
             
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
