@@ -183,15 +183,25 @@ class AutoRepostBotV2(commands.Bot):
         
         self.logger = logging.getLogger('AutoRepostBotV2')
         self.executor = ThreadPoolExecutor(max_workers=2)
+        self._account_cache = []
+        self._last_cache_update = 0
+    
+    def _get_cached_accounts(self) -> List[str]:
+        """Get cached account list (updates every 5 seconds)"""
+        import time
+        current_time = time.time()
+        if current_time - self._last_cache_update > 5:
+            try:
+                self._account_cache = self.account_manager.list_accounts() if self.account_manager else []
+                self._last_cache_update = current_time
+            except:
+                pass
+        return self._account_cache
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter"""
+        """Autocomplete function for username parameter - optimized for speed"""
         try:
-            if not hasattr(self, 'account_manager') or self.account_manager is None:
-                self.logger.warning("Account manager not initialized during autocomplete")
-                return []
-            
-            accounts = self.account_manager.list_accounts()
+            accounts = self._get_cached_accounts()
             if not accounts:
                 return []
             
@@ -199,15 +209,12 @@ class AutoRepostBotV2(commands.Bot):
                 return [app_commands.Choice(name=account, value=account) for account in accounts][:25]
             
             current_lower = current.lower()
-            filtered = [
+            return [
                 app_commands.Choice(name=account, value=account)
                 for account in accounts
                 if current_lower in account.lower()
             ][:25]
-            
-            return filtered if filtered else []
-        except Exception as e:
-            self.logger.error(f"Username autocomplete error: {e}", exc_info=True)
+        except:
             return []
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
