@@ -546,6 +546,25 @@ class SchedulingQueue:
                 return True
         return False
     
+    def delete_post(self, post_id: str) -> bool:
+        """Delete a specific post by ID
+        
+        Args:
+            post_id: The unique post ID to delete
+            
+        Returns:
+            True if post was found and deleted, False otherwise
+        """
+        initial_count = len(self.queue)
+        self.queue = [post for post in self.queue if post['id'] != post_id]
+        
+        if len(self.queue) < initial_count:
+            self._save_queue()
+            self.logger.info(f"Deleted post {post_id}")
+            return True
+        
+        return False
+    
     def clear_all_posts_for_account(self, username: str) -> int:
         """Remove ALL posts for an account, regardless of status
         

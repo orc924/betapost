@@ -932,6 +932,61 @@ class AutoRepostBotV2(commands.Bot):
             except Exception as e:
                 await interaction.followup.send(f"❌ Error: {str(e)}")
         
+        @self.tree.command(name="delete_post", description="Delete a specific scheduled post")
+        @app_commands.describe(
+            username="Account username",
+            post_id="Post ID or filename to delete"
+        )
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def delete_post(interaction: discord.Interaction, username: str, post_id: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            # Get all posts for this user
+            posts = self.scheduling_queue.get_user_scheduled_posts(username)
+            
+            if not posts:
+                await interaction.followup.send(f"📭 No scheduled posts found for **{username}**", ephemeral=True)
+                return
+            
+            # Find the post by ID or filename
+            post_to_delete = None
+            for post in posts:
+                if post['id'] == post_id or post['filename'].lower() == post_id.lower():
+                    post_to_delete = post
+                    break
+            
+            if not post_to_delete:
+                await interaction.followup.send(
+                    f"❌ Post not found: `{post_id}`\n\nUse `/scheduled {username}` to see available posts.",
+                    ephemeral=True
+                )
+                return
+            
+            # Delete the post
+            success = self.scheduling_queue.delete_post(post_to_delete['id'])
+            
+            if success:
+                scheduled_time = datetime.fromisoformat(post_to_delete['scheduled_at'])
+                platforms = ', '.join(post_to_delete.get('platforms', []))
+                
+                embed = discord.Embed(
+                    title="🗑️ Post Deleted",
+                    description=f"Successfully removed scheduled post",
+                    color=discord.Color.red()
+                )
+                embed.add_field(name="Filename", value=post_to_delete['filename'], inline=False)
+                embed.add_field(name="Account", value=username, inline=True)
+                embed.add_field(name="Platforms", value=platforms or "All", inline=True)
+                embed.add_field(name="Was scheduled for", value=scheduled_time.strftime('%b %d, %I:%M %p'), inline=False)
+                
+                await interaction.followup.send(embed=embed)
+            else:
+                await interaction.followup.send(f"❌ Failed to delete post", ephemeral=True)
+        
         @self.tree.command(name="clear_account", description="[ADMIN] Clear ALL posts for an account")
         @app_commands.describe(username="Account to clear completely")
         @app_commands.autocomplete(username=self.username_autocomplete)
