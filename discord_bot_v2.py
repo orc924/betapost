@@ -262,16 +262,24 @@ class AutoRepostBotV2(commands.Bot):
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
         @app_commands.describe(
             drive_link="Google Drive file or folder link",
-            username="Upload-Post account username",
-            platform="Platform to schedule to (default: all enabled platforms)"
+            username="Upload-Post account username (type manually)",
+            platform="Platform: all, tiktok, youtube, instagram, x, or threads (default: all)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
-            await interaction.response.defer()
+            # Respond immediately to prevent timeout
+            try:
+                await interaction.response.defer()
+            except discord.errors.NotFound:
+                # Interaction timed out - Discord's 3-second limit exceeded
+                self.logger.warning(f"Schedule interaction timed out for {username}")
+                return
+            except Exception as e:
+                self.logger.error(f"Failed to defer interaction: {e}")
+                return
             
             account = self.account_manager.get_account(username)
             if not account:
