@@ -115,11 +115,11 @@ class SchedulingQueue:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
     def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None) -> Dict:
-        """Check if a file ID is already in the queue OR posting history for THIS ACCOUNT
+        """Check if a file ID is already in the queue OR posting history for THIS ACCOUNT ONLY
         
         This is the MASTER duplicate prevention check. It checks:
-        1. Current queue (pending, posted, processing) FOR THIS ACCOUNT
-        2. Posting history (previously uploaded videos) FOR THIS ACCOUNT
+        1. Current queue (pending, posted, processing) FOR THIS ACCOUNT ONLY
+        2. Posting history (previously uploaded videos) FOR THIS ACCOUNT ONLY
         
         CRITICAL: Different accounts CAN post the same video - we only check within the same account!
         
@@ -130,91 +130,83 @@ class SchedulingQueue:
             
         Returns:
             Dict with:
-            - 'exists': bool - True if file exists in queue/history FOR THIS ACCOUNT
+            - 'exists': bool - True if file exists in queue/history FOR THIS ACCOUNT ONLY
             - 'username': str - Account that has the file (if exists)
             - 'status': str - Current status (if exists)
-            - 'is_conflict': bool - Always False now (removed cross-account blocking)
+            - 'is_conflict': bool - Always False (no cross-account blocking)
         """
+        if not username:
+            self.logger.error(f"🚨 CRITICAL: is_file_already_scheduled_or_posted called WITHOUT username for file {drive_file_id}")
+            return {'exists': False, 'is_conflict': False}
+        
         try:
             with SessionLocal() as session:
-                # CRITICAL FIX: Filter by BOTH drive_file_id AND username (same account only)
-                query = session.query(ScheduledPost).join(Account).filter(
+                # CRITICAL: ONLY query for THIS account - ignore all other accounts
+                scheduled_post = session.query(ScheduledPost).join(Account).filter(
                     ScheduledPost.drive_file_id == drive_file_id,
-                    ScheduledPost.status.in_(['pending', 'posted', 'processing'])
-                )
-                
-                # Only check within the SAME account
-                if username:
-                    query = query.filter(Account.username == username)
-                else:
-                    self.logger.warning(f"Duplicate check called WITHOUT username for file {drive_file_id}")
-                
-                scheduled_post = query.first()
+                    ScheduledPost.status.in_(['pending', 'posted', 'processing']),
+                    Account.username == username  # MUST filter by username - ignore other accounts!
+                ).first()
                 
                 if scheduled_post:
-                    self.logger.info(f"Found scheduled post: file={drive_file_id}, account={scheduled_post.account.username}, status={scheduled_post.status}, platforms={scheduled_post.platforms}")
-                
-                if scheduled_post:
-                    is_conflict = username and scheduled_post.account.username != username
+                    self.logger.info(f"✅ Found SAME-ACCOUNT duplicate: file={drive_file_id}, account={username}, status={scheduled_post.status}")
                     
                     if platforms:
                         post_platforms = scheduled_post.platforms or []
                         platform_overlap = any(p in post_platforms for p in platforms)
                         if not platform_overlap:
+                            # Different platforms - allow it
                             pass
                         else:
                             return {
                                 'exists': True,
-                                'username': scheduled_post.account.username,
+                                'username': username,
                                 'status': scheduled_post.status,
-                                'is_conflict': is_conflict,
-                                'message': f"File {drive_file_id} already {scheduled_post.status} for {scheduled_post.account.username} on platforms: {', '.join(scheduled_post.platforms or [])}"
+                                'is_conflict': False,
+                                'message': f"File already {scheduled_post.status} for {username} on overlapping platforms"
                             }
                     else:
                         return {
                             'exists': True,
-                            'username': scheduled_post.account.username,
+                            'username': username,
                             'status': scheduled_post.status,
-                            'is_conflict': is_conflict,
-                            'message': f"File {drive_file_id} already {scheduled_post.status} for {scheduled_post.account.username} on platforms: {', '.join(scheduled_post.platforms or [])}"
+                            'is_conflict': False,
+                            'message': f"File already {scheduled_post.status} for {username}"
                         }
                 
-                # CRITICAL FIX: Also filter posting history by username (same account only)
-                history_query = session.query(PostingHistory).join(Account).filter(
-                    PostingHistory.drive_file_id == drive_file_id
-                )
-                
-                # Only check within the SAME account
-                if username:
-                    history_query = history_query.filter(Account.username == username)
-                
-                history_entry = history_query.first()
+                # Also check posting history - ONLY for THIS account
+                history_entry = session.query(PostingHistory).join(Account).filter(
+                    PostingHistory.drive_file_id == drive_file_id,
+                    Account.username == username  # MUST filter by username - ignore other accounts!
+                ).first()
                 
                 if history_entry:
-                    is_conflict = False  # No cross-account conflicts anymore
+                    self.logger.info(f"✅ Found SAME-ACCOUNT history: file={drive_file_id}, account={username}, was posted before")
                     
                     if platforms:
                         hist_platforms = history_entry.platforms or []
                         platform_overlap = any(p in hist_platforms for p in platforms)
                         if not platform_overlap:
+                            # Different platforms - allow it
                             pass
                         else:
                             return {
                                 'exists': True,
-                                'username': history_entry.account.username,
+                                'username': username,
                                 'status': 'posted',
-                                'is_conflict': is_conflict,
-                                'message': f"File {drive_file_id} already posted for {history_entry.account.username} on platforms: {', '.join(history_entry.platforms or [])}"
+                                'is_conflict': False,
+                                'message': f"File already posted for {username} on overlapping platforms"
                             }
                     else:
                         return {
                             'exists': True,
-                            'username': history_entry.account.username,
+                            'username': username,
                             'status': 'posted',
-                            'is_conflict': is_conflict,
-                            'message': f"File {drive_file_id} already posted for {history_entry.account.username} on platforms: {', '.join(history_entry.platforms or [])}"
+                            'is_conflict': False,
+                            'message': f"File already posted for {username}"
                         }
                 
+                self.logger.info(f"✅ NO duplicate for {username}: file={drive_file_id} is ELIGIBLE")
                 return {'exists': False, 'is_conflict': False}
                 
         except SQLAlchemyError as e:
