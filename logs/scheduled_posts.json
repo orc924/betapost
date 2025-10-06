@@ -33,25 +33,6 @@
     "scheduled_for_day": "today"
   },
   {
-    "id": "e7ce754a-57ba-4f15-a1f1-84d5622f6b9a",
-    "username": "aifunnymeme",
-    "drive_file_id": "14PRyjkt96-za4JeJEh7uUrR7ren2ls5r",
-    "filename": "20251004_1500_01k6q3nsfne8cabajq6wdd12tk.mp4",
-    "scheduled_at": "2025-10-06T11:16:46.718271-04:56",
-    "status": "failed",
-    "created_at": "2025-10-05T12:12:01.842557-04:00",
-    "posted_at": null,
-    "scheduled_for_day": "today",
-    "platforms": [
-      "tiktok",
-      "instagram",
-      "threads"
-    ],
-    "processing_started_at": "2025-10-06T08:36:36.597357-04:00",
-    "error": "400 Client Error: Bad Request for url: https://api.upload-post.com/api/upload",
-    "failed_at": "2025-10-06T08:37:01.286552-04:00"
-  },
-  {
     "id": "ace50d58-ee39-42eb-b5bf-b9a4041417b2",
     "username": "aifunnymeme",
     "drive_file_id": "1P2_InE8YoaccIgo7idLXlsxGCxqyXNIB",
@@ -231,23 +212,6 @@
       "tiktok",
       "instagram"
     ]
-  },
-  {
-    "id": "d3bc6298-4290-4c1b-93ef-b4f2615c669a",
-    "username": "aifunnymeme",
-    "drive_file_id": "1eYMemTHOVgs9gGSKlZI0tW6uON448NvK",
-    "filename": "jake3.mp4",
-    "scheduled_at": "2025-10-06T09:00:00-04:00",
-    "status": "failed",
-    "created_at": "2025-10-06T06:04:55.347095-04:00",
-    "posted_at": null,
-    "scheduled_for_day": "today",
-    "platforms": [
-      "youtube"
-    ],
-    "processing_started_at": "2025-10-06T06:18:41.855557-04:00",
-    "error": "429 Client Error: Too Many Requests for url: https://api.upload-post.com/api/upload",
-    "failed_at": "2025-10-06T06:19:33.367656-04:00"
   },
   {
     "id": "25b386b1-2297-4f97-80f7-85527e94d13b",
