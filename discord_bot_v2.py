@@ -248,24 +248,17 @@ class AutoRepostBotV2(commands.Bot):
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
         @app_commands.describe(
             drive_link="Google Drive file or folder link",
-            username="Upload-Post account username (type manually)",
-            platform="Platform: all, tiktok, youtube, instagram, x, or threads (default: all)"
+            username="Upload-Post account username",
+            platform="Platform to schedule to (default: all enabled platforms)"
         )
+        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
-            # Respond immediately to prevent timeout
-            try:
-                await interaction.response.defer()
-            except discord.errors.NotFound:
-                # Interaction timed out - Discord's 3-second limit exceeded
-                self.logger.warning(f"Schedule interaction timed out for {username}")
-                return
-            except Exception as e:
-                self.logger.error(f"Failed to defer interaction: {e}")
-                return
+            # Defer immediately before any blocking operations
+            await interaction.response.defer()
             
             account = self.account_manager.get_account(username)
             if not account:
@@ -284,18 +277,33 @@ class AutoRepostBotV2(commands.Bot):
                 target_platforms = [platform]
             
             try:
-                file_id = self.drive_monitor.extract_file_id_from_link(drive_link)
+                # Run blocking Google Drive operations in background thread
+                loop = asyncio.get_event_loop()
+                
+                file_id = await loop.run_in_executor(
+                    self.executor,
+                    self.drive_monitor.extract_file_id_from_link,
+                    drive_link
+                )
                 if not file_id:
                     await interaction.followup.send("❌ Invalid Drive link!")
                     return
                 
-                file_info = self.drive_monitor.get_file_info(file_id)
+                file_info = await loop.run_in_executor(
+                    self.executor,
+                    self.drive_monitor.get_file_info,
+                    file_id
+                )
                 if not file_info:
                     await interaction.followup.send("❌ Could not access file!")
                     return
                 
                 if file_info.get('mimeType', '').startswith('application/vnd.google-apps.folder'):
-                    videos = self.drive_monitor.get_videos_from_folder(file_id)
+                    videos = await loop.run_in_executor(
+                        self.executor,
+                        self.drive_monitor.get_videos_from_folder,
+                        file_id
+                    )
                     if not videos:
                         await interaction.followup.send("❌ No videos found in folder!")
                         return
