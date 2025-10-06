@@ -187,7 +187,7 @@ class AutoRepostBotV2(commands.Bot):
         self.monitoring_active = False
         self.notification_channel = None
         self.allowed_channel_id = 1424354176884015104
-        self.ny_tz = pytz.timezone('America/New_York')
+        self.ny_tz = pytz.timezone('Asia/Bangkok')
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
         self.logger = logging.getLogger('AutoRepostBotV2')

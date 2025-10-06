@@ -6,6 +6,7 @@ This project is a multi-account automated video distribution system designed for
 
 ## Recent Changes (October 2025)
 
+- **Bangkok Timezone (Oct 6)**: Changed system timezone from New York (EDT) to Bangkok (GMT+7) for easier schedule management. All times in Discord commands, schedules, and logs now display in Bangkok time.
 - **PostgreSQL Database Migration (Oct 6)**: **CRITICAL UPGRADE** - Migrated from JSON file storage to shared PostgreSQL database. This ensures both development and published versions use the same data, eliminating sync issues. All accounts, scheduled posts, posting history, and rolling metrics now persist in a centralized database accessible across deployments.
 - **Bulletproof Duplicate Prevention (Oct 6)**: Fixed critical bug where videos could be re-uploaded after being posted. The duplicate checker now consults BOTH the queue AND posting history, creating permanent memory of all uploaded videos. This prevents the same video from being posted twice, even after it's removed from the active queue.
 - **Queue Safety System (Oct 6)**: Implemented comprehensive queue safety mechanisms to prevent old/wrong videos from being posted:

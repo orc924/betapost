@@ -18,7 +18,7 @@ class AccountManager:
     
     def __init__(self, config_file: str = "logs/accounts.json", metrics_file: str = "logs/rolling_metrics.json"):
         self.logger = logging.getLogger('AccountManager')
-        self.ny_tz = pytz.timezone('America/New_York')
+        self.ny_tz = pytz.timezone('Asia/Bangkok')
         
         self._cleanup_old_metrics()
     
