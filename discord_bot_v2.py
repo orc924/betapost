@@ -267,10 +267,9 @@ class AutoRepostBotV2(commands.Bot):
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
         @app_commands.describe(
             drive_link="Google Drive file or folder link",
-            username="Upload-Post account username",
-            platforms="Platforms (e.g., 'tiktok,instagram' or 'all' for all enabled platforms)"
+            username="Upload-Post account username (type: aifunnymeme)",
+            platforms="Platforms: 'all' or comma-separated (e.g. 'tiktok,instagram')"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete, platforms=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
             # Defer IMMEDIATELY before anything else
             try:
