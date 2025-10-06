@@ -184,14 +184,15 @@ class SafeMultiPlatformUploader:
             'error': f'Upload status check timed out after {max_attempts * wait_seconds} seconds'
         }
     
-    def validate_file_assignment(self, drive_file_id: str, username: str) -> Dict:
+    def validate_file_assignment(self, drive_file_id: str, username: str, platforms: List[str] = None) -> Dict:
         """Validate that a file is correctly assigned to an account before posting
         
-        This prevents cross-account posting errors and duplicates
+        This prevents cross-account posting errors and duplicates by checking BOTH queue AND posting history
         
         Args:
             drive_file_id: Google Drive file ID
             username: Expected account username
+            platforms: Platforms to check for duplicates
             
         Returns:
             Dict with 'valid' (bool) and 'message' (str)
@@ -199,25 +200,60 @@ class SafeMultiPlatformUploader:
         from scheduling_queue import SchedulingQueue
         queue = SchedulingQueue()
         
+        # CRITICAL CHECK 1: Check queue for assignment conflicts
         assignment = queue.get_file_assignment(drive_file_id)
         
-        if not assignment:
-            # File not in queue - new instant post is OK
-            return {'valid': True, 'message': 'New file, no assignment conflict'}
+        if assignment:
+            if assignment['username'] != username:
+                return {
+                    'valid': False, 
+                    'message': f"File already assigned to {assignment['username']}, cannot post to {username}"
+                }
+            
+            if assignment['status'] == 'posted':
+                return {
+                    'valid': False,
+                    'message': f"File already posted for {username}"
+                }
         
-        if assignment['username'] != username:
-            return {
-                'valid': False, 
-                'message': f"File already assigned to {assignment['username']}, cannot post to {username}"
-            }
+        # CRITICAL CHECK 2: Check posting history to prevent duplicate uploads
+        # This catches cases where video was posted before but removed from queue
+        if drive_file_id and platforms:
+            history = self._get_posting_history()
+            
+            for post in history.get('posts', []):
+                # Check if this exact file was posted to this account before
+                post_response = post.get('response', {})
+                
+                # Extract drive_file_id from various response formats
+                posted_file_id = None
+                if isinstance(post_response, dict):
+                    # Check in metadata or direct field
+                    posted_file_id = post_response.get('drive_file_id') or post_response.get('file_id')
+                    
+                    # Check in results metadata
+                    if not posted_file_id and 'results' in post_response:
+                        for platform_result in post_response['results'].values():
+                            if isinstance(platform_result, dict):
+                                metadata = platform_result.get('prevalidation_metadata', {})
+                                if metadata:
+                                    posted_file_id = metadata.get('drive_file_id')
+                                    if posted_file_id:
+                                        break
+                
+                # If we found a match and it was successful, block the duplicate
+                if posted_file_id == drive_file_id and post.get('success'):
+                    posted_platforms = post.get('platforms', [])
+                    
+                    # Check if there's platform overlap
+                    if any(p in posted_platforms for p in platforms):
+                        overlap = [p for p in platforms if p in posted_platforms]
+                        return {
+                            'valid': False,
+                            'message': f"Video already posted to {', '.join(overlap)} for {username}. Preventing duplicate upload."
+                        }
         
-        if assignment['status'] == 'posted':
-            return {
-                'valid': False,
-                'message': f"File already posted for {username}"
-            }
-        
-        return {'valid': True, 'message': f'File correctly assigned to {username}'}
+        return {'valid': True, 'message': f'File assignment valid for {username}'}
     
     def upload_video(
         self,
@@ -238,14 +274,15 @@ class SafeMultiPlatformUploader:
                 self.logger.error(f"Video file not found: {video_path}")
                 return {'success': False, 'error': 'Video file not found'}
             
-            # Validate file assignment if drive_file_id provided
+            # Validate file assignment if drive_file_id provided - includes duplicate check
             if drive_file_id:
-                validation = self.validate_file_assignment(drive_file_id, username)
+                validation = self.validate_file_assignment(drive_file_id, username, platforms)
                 if not validation['valid']:
                     self.logger.error(f"File assignment validation failed: {validation['message']}")
                     return {
                         'success': False,
-                        'error': f"Assignment validation failed: {validation['message']}"
+                        'error': f"Assignment validation failed: {validation['message']}",
+                        'duplicate_prevented': True  # Flag to indicate this was a duplicate
                     }
                 self.logger.info(f"File assignment validated: {validation['message']}")
             
