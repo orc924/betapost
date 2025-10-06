@@ -8,7 +8,12 @@
     "status": "posted",
     "created_at": "2025-10-05T12:12:01.841783-04:00",
     "posted_at": "2025-10-05T12:52:35.119345-04:00",
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "platforms": [
+      "tiktok",
+      "youtube",
+      "instagram"
+    ]
   },
   {
     "id": "88cc4387-6865-4ad2-9e85-c7b5cc62d85b",
@@ -19,7 +24,12 @@
     "status": "posted",
     "created_at": "2025-10-05T12:12:01.842212-04:00",
     "posted_at": "2025-10-05T16:28:34.869806-04:00",
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "platforms": [
+      "tiktok",
+      "youtube",
+      "instagram"
+    ]
   },
   {
     "id": "eecaa7ae-4083-4e72-932a-b8f615a07994",
@@ -30,7 +40,12 @@
     "status": "posted",
     "created_at": "2025-10-05T12:12:01.842396-04:00",
     "posted_at": "2025-10-05T18:11:12.046064-04:00",
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "platforms": [
+      "tiktok",
+      "youtube",
+      "instagram"
+    ]
   },
   {
     "id": "ace50d58-ee39-42eb-b5bf-b9a4041417b2",
@@ -44,8 +59,8 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "instagram",
-      "threads"
+      "youtube",
+      "instagram"
     ]
   },
   {
@@ -60,8 +75,8 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "instagram",
-      "threads"
+      "youtube",
+      "instagram"
     ]
   },
   {
@@ -76,8 +91,8 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "instagram",
-      "threads"
+      "youtube",
+      "instagram"
     ]
   },
   {
@@ -92,8 +107,8 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "instagram",
-      "threads"
+      "youtube",
+      "instagram"
     ]
   },
   {
@@ -108,8 +123,8 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
-      "instagram",
-      "threads"
+      "youtube",
+      "instagram"
     ]
   },
   {
@@ -121,7 +136,12 @@
     "status": "posted",
     "created_at": "2025-10-05T16:13:51.788373-04:00",
     "posted_at": "2025-10-05T17:10:17.481008-04:00",
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "platforms": [
+      "tiktok",
+      "youtube",
+      "instagram"
+    ]
   },
   {
     "id": "c0321abb-4c61-4f46-89e5-71d376c58180",
@@ -132,7 +152,12 @@
     "status": "posted",
     "created_at": "2025-10-05T16:13:51.788587-04:00",
     "posted_at": "2025-10-05T18:12:36.309816-04:00",
-    "scheduled_for_day": "today"
+    "scheduled_for_day": "today",
+    "platforms": [
+      "tiktok",
+      "youtube",
+      "instagram"
+    ]
   },
   {
     "id": "30781b2d-f3f8-4038-9dc7-fb53d2593b92",
@@ -146,6 +171,7 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
+      "youtube",
       "instagram"
     ],
     "processing_started_at": "2025-10-06T07:16:06.124800-04:00"
@@ -162,6 +188,7 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
+      "youtube",
       "instagram"
     ],
     "processing_started_at": "2025-10-06T07:17:22.265802-04:00"
@@ -178,6 +205,7 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
+      "youtube",
       "instagram"
     ],
     "processing_started_at": "2025-10-06T07:34:48.752226-04:00"
@@ -194,6 +222,7 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
+      "youtube",
       "instagram"
     ],
     "processing_started_at": "2025-10-06T07:28:48.765258-04:00"
@@ -210,6 +239,7 @@
     "scheduled_for_day": "today",
     "platforms": [
       "tiktok",
+      "youtube",
       "instagram"
     ]
   },
@@ -224,7 +254,9 @@
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
-      "youtube"
+      "tiktok",
+      "youtube",
+      "instagram"
     ]
   },
   {
@@ -238,7 +270,9 @@
     "posted_at": null,
     "scheduled_for_day": "today",
     "platforms": [
-      "youtube"
+      "tiktok",
+      "youtube",
+      "instagram"
     ]
   }
 ]
