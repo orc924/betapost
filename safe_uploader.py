@@ -227,7 +227,7 @@ class SafeMultiPlatformUploader:
         platforms: List[str] = None,
         drive_file_id: str = None
     ) -> Dict:
-        """Upload video to multiple platforms with safety checks and assignment validation"""
+        """Upload video to multiple platforms with safety checks, auto-retry, and platform fallback"""
         try:
             if not os.path.exists(video_path):
                 self.logger.error(f"Video file not found: {video_path}")
@@ -250,22 +250,25 @@ class SafeMultiPlatformUploader:
             allowed_platforms = []
             skipped_platforms = []
             
+            # Pre-upload platform validation with KPI check
             for platform in platforms:
                 if self._can_post_to_platform(platform, username):
                     allowed_platforms.append(platform)
                 else:
+                    self.logger.info(f"Pre-upload check: Platform '{platform}' at daily limit, skipping")
                     skipped_platforms.append(platform)
             
             if not allowed_platforms:
-                self.logger.warning("All platforms have reached daily limits")
+                self.logger.warning("All platforms have reached daily limits - skipping upload entirely")
                 return {
                     'success': False,
                     'error': 'Daily limits reached for all platforms',
-                    'skipped_platforms': skipped_platforms
+                    'skipped_platforms': skipped_platforms,
+                    'auto_skipped': True  # Flag indicating this was auto-skipped, not a hard failure
                 }
             
             if skipped_platforms:
-                self.logger.warning(f"Skipping platforms due to limits: {skipped_platforms}")
+                self.logger.warning(f"Auto-excluded platforms at daily limit: {', '.join(skipped_platforms)}")
             
             self._add_random_delay()
             
@@ -316,6 +319,41 @@ class SafeMultiPlatformUploader:
             
             if response.status_code != 200:
                 self.logger.error(f"Upload failed with status {response.status_code}: {response.text}")
+                
+                # Handle rate limit errors (429) with auto-retry
+                if response.status_code == 429:
+                    try:
+                        error_data = response.json()
+                        failed_platform = error_data.get('platform', '')
+                        
+                        if failed_platform and failed_platform in allowed_platforms:
+                            self.logger.warning(
+                                f"Platform '{failed_platform}' rate limited. Auto-retrying without it..."
+                            )
+                            
+                            # Remove failed platform and retry
+                            allowed_platforms.remove(failed_platform)
+                            skipped_platforms.append(failed_platform)
+                            
+                            if allowed_platforms:
+                                # Recursive retry with remaining platforms
+                                self.logger.info(f"Retrying upload with platforms: {', '.join(allowed_platforms)}")
+                                return self.upload_video(
+                                    video_path=video_path,
+                                    captions=captions,
+                                    username=username,
+                                    platforms=allowed_platforms,
+                                    drive_file_id=drive_file_id
+                                )
+                            else:
+                                self.logger.error("All platforms rate limited, upload failed")
+                                return {
+                                    'success': False,
+                                    'error': 'All platforms have reached their rate limits',
+                                    'skipped_platforms': skipped_platforms
+                                }
+                    except:
+                        pass
             
             response.raise_for_status()
             result_data = response.json()
