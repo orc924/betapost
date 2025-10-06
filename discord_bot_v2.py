@@ -186,12 +186,20 @@ class AutoRepostBotV2(commands.Bot):
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for username parameter"""
-        accounts = self.account_manager.list_accounts()
-        return [
-            app_commands.Choice(name=account, value=account)
-            for account in accounts
-            if current.lower() in account.lower()
-        ][:25]
+        try:
+            accounts = self.account_manager.list_accounts()
+            if not current:
+                return [app_commands.Choice(name=account, value=account) for account in accounts][:25]
+            
+            current_lower = current.lower()
+            return [
+                app_commands.Choice(name=account, value=account)
+                for account in accounts
+                if current_lower in account.lower()
+            ][:25]
+        except Exception as e:
+            self.logger.error(f"Autocomplete error: {e}")
+            return []
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter"""
