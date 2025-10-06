@@ -835,8 +835,9 @@ class AutoRepostBotV2(commands.Bot):
                     posts_text = ""
                     for post in posts_sorted[:5]:
                         scheduled_time = datetime.fromisoformat(post['scheduled_at'])
-                        time_str = scheduled_time.strftime('%I:%M %p')
-                        date_str = scheduled_time.strftime('%b %d')
+                        bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
+                        time_str = bangkok_time.strftime('%I:%M %p')
+                        date_str = bangkok_time.strftime('%b %d')
                         posts_text += f"• {time_str} ({date_str})\n"
                     
                     if len(posts) > 5:
