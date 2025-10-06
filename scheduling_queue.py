@@ -332,6 +332,9 @@ class SchedulingQueue:
         for file_id, filename in zip(drive_file_ids, filenames):
             assignment_check = self.is_file_already_scheduled_or_posted(file_id, username, selected_platforms)
             
+            # DEBUG: Log detailed check results
+            self.logger.info(f"Duplicate check for {filename}: exists={assignment_check['exists']}, username={assignment_check.get('username', 'N/A')}, status={assignment_check.get('status', 'N/A')}, is_conflict={assignment_check.get('is_conflict', False)}")
+            
             if assignment_check['exists']:
                 if assignment_check['is_conflict']:
                     # File assigned to different account - this is a critical error!
