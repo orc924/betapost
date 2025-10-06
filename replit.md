@@ -6,13 +6,13 @@ This project is a multi-account automated video distribution system designed for
 
 ## Recent Changes (October 2025)
 
+- **PostgreSQL Database Migration (Oct 6)**: **CRITICAL UPGRADE** - Migrated from JSON file storage to shared PostgreSQL database. This ensures both development and published versions use the same data, eliminating sync issues. All accounts, scheduled posts, posting history, and rolling metrics now persist in a centralized database accessible across deployments.
 - **Bulletproof Duplicate Prevention (Oct 6)**: Fixed critical bug where videos could be re-uploaded after being posted. The duplicate checker now consults BOTH the queue AND posting history, creating permanent memory of all uploaded videos. This prevents the same video from being posted twice, even after it's removed from the active queue.
 - **Queue Safety System (Oct 6)**: Implemented comprehensive queue safety mechanisms to prevent old/wrong videos from being posted:
   - Auto-reset stuck "processing" posts on startup (5-minute timeout)
   - New `/clear_account` command for emergency queue cleanup (removes ALL posts for an account)
   - Enhanced duplicate prevention checking drive_file_id + username + platforms across queue AND history
   - Startup diagnostics to detect and handle edge cases
-- **Robust Duplicate Prevention (Oct 6)**: Comprehensive failsafe to prevent the same video from being posted twice. The system checks both the scheduling queue AND posting history before uploading, comparing drive_file_id, username, and platforms to block duplicates.
 - **Platform Selection for Scheduled Posts**: Users can now select specific platforms for each scheduled post using the `/schedule` command. Options include all platforms, or individual selection of TikTok, YouTube, Instagram, X (Twitter), or Threads.
 - **Enhanced Discord Commands**: Fixed timeout issues in `/kpi` and `/status` commands by implementing deferred responses.
 - **Backward Compatibility**: Scheduler automatically handles legacy posts without platform selection by using account default platforms.
@@ -41,7 +41,15 @@ The system supports two configuration modes: file-based (`config.json`) for trad
 
 ### Data Storage
 
-Persistence is managed through file-based JSON files (`processed_files.json`, `posting_history.json`, `token.json`) for simplicity and portability, suitable for low-scale operations. Downloaded videos are temporarily stored and then cleaned up.
+**PostgreSQL Database (Primary Storage)**: The system uses a shared PostgreSQL database for all persistent data, ensuring consistency between development and published deployments. Database schema includes:
+- **Accounts Table**: Stores account configurations (username, KPI limits, folder IDs, enabled platforms)
+- **Scheduled Posts Table**: Manages video scheduling queue with drive file IDs, timestamps, status tracking, and platform assignments
+- **Posting History Table**: Records all posted videos with timestamps, platforms, success status, and API responses
+- **Rolling Metrics Table**: Tracks 24-hour rolling post counts per account and platform for KPI enforcement
+
+**File Storage**: OAuth tokens (`token.json`) and temporary video downloads are still file-based. Downloaded videos are temporarily stored during processing and then cleaned up.
+
+**Database Package**: SQLAlchemy ORM models in `database/` directory provide type-safe access to PostgreSQL with proper relationships, constraints, and timezone-aware timestamps.
 
 ### Error Handling & Resilience
 
