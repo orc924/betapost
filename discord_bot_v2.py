@@ -202,13 +202,14 @@ class AutoRepostBotV2(commands.Bot):
         try:
             # Use cached accounts for speed (refresh every 60s)
             import time
-            if time.time() - self._accounts_cache_time > 60:
+            if time.time() - self._accounts_cache_time > 60 or not self._accounts_cache:
                 self._accounts_cache = self.account_manager.list_accounts()
                 self._accounts_cache_time = time.time()
             
             accounts = self._accounts_cache
             if not accounts:
-                return []
+                # Return a default option if no accounts cached yet
+                return [app_commands.Choice(name="aifunnymeme", value="aifunnymeme")]
             
             if not current:
                 return [app_commands.Choice(name=account, value=account) for account in accounts[:25]]
@@ -219,8 +220,10 @@ class AutoRepostBotV2(commands.Bot):
                 for account in accounts
                 if current_lower in account.lower()
             ][:25]
-        except:
-            return []
+        except Exception as e:
+            self.logger.error(f"Autocomplete error: {e}")
+            # Return default on error
+            return [app_commands.Choice(name="aifunnymeme", value="aifunnymeme")]
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter"""
@@ -267,9 +270,10 @@ class AutoRepostBotV2(commands.Bot):
         @self.tree.command(name="schedule", description="Schedule videos from Google Drive link")
         @app_commands.describe(
             drive_link="Google Drive file or folder link",
-            username="Upload-Post account username (type: aifunnymeme)",
-            platforms="Platforms: 'all' or comma-separated (e.g. 'tiktok,instagram')"
+            username="Upload-Post account username",
+            platforms="Platforms (e.g., 'tiktok,instagram' or 'all' for all enabled platforms)"
         )
+        @app_commands.autocomplete(username=self.username_autocomplete, platforms=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
             # Defer IMMEDIATELY before anything else
             try:
