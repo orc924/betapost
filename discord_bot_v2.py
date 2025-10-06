@@ -670,24 +670,33 @@ class AutoRepostBotV2(commands.Bot):
                 # Enhanced KPI view with posted, remaining, and scheduled
                 kpi_lines = []
                 for acc in accounts:
-                    status = self.account_manager.get_kpi_status(acc)
-                    if not status:
+                    account_config = self.account_manager.get_account(acc)
+                    if not account_config:
                         continue
                     
+                    status = self.account_manager.get_kpi_status(acc)
                     scheduled_today = self.scheduling_queue.count_scheduled_posts_today(acc)
                     
                     # Show enhanced per-platform summary
                     platform_summary = []
-                    for p, pstatus in status['platforms'].items():
-                        emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
-                        posted = pstatus['posts']
-                        
-                        if pstatus['limit'] == 'Unlimited':
-                            platform_summary.append(f"{emoji}{posted} posted")
-                        else:
-                            limit = pstatus['limit']
-                            remaining = max(limit - posted, 0)
-                            platform_summary.append(f"{emoji}{posted}/{limit} • {remaining} left")
+                    
+                    if status:
+                        for p, pstatus in status['platforms'].items():
+                            emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
+                            posted = pstatus['posts']
+                            
+                            if pstatus['limit'] == 'Unlimited':
+                                platform_summary.append(f"{emoji}{posted} posted")
+                            else:
+                                limit = pstatus['limit']
+                                remaining = max(limit - posted, 0)
+                                platform_summary.append(f"{emoji}{posted}/{limit} • {remaining} left")
+                    else:
+                        # New account with no posts yet - show all zeros
+                        for p in account_config.get('platforms', []):
+                            emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
+                            limit = account_config.get('kpi_limit', 10)
+                            platform_summary.append(f"{emoji}0/{limit} • {limit} left")
                     
                     account_line = f"**{acc}**: {' | '.join(platform_summary)}"
                     if scheduled_today > 0:
@@ -949,24 +958,33 @@ class AutoRepostBotV2(commands.Bot):
                 if accounts:
                     kpi_lines = []
                     for acc in accounts:
-                        status = self.account_manager.get_kpi_status(acc)
-                        if not status:
+                        account_config = self.account_manager.get_account(acc)
+                        if not account_config:
                             continue
                         
+                        status = self.account_manager.get_kpi_status(acc)
                         scheduled_today = self.scheduling_queue.count_scheduled_posts_today(acc)
                         
                         # Show enhanced per-platform summary
                         platform_summary = []
-                        for p, pstatus in status['platforms'].items():
-                            emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
-                            posted = pstatus['posts']
-                            
-                            if pstatus['limit'] == 'Unlimited':
-                                platform_summary.append(f"{emoji}{posted} posted")
-                            else:
-                                limit = pstatus['limit']
-                                remaining = max(limit - posted, 0)
-                                platform_summary.append(f"{emoji}{posted}/{limit} • {remaining} left")
+                        
+                        if status:
+                            for p, pstatus in status['platforms'].items():
+                                emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
+                                posted = pstatus['posts']
+                                
+                                if pstatus['limit'] == 'Unlimited':
+                                    platform_summary.append(f"{emoji}{posted} posted")
+                                else:
+                                    limit = pstatus['limit']
+                                    remaining = max(limit - posted, 0)
+                                    platform_summary.append(f"{emoji}{posted}/{limit} • {remaining} left")
+                        else:
+                            # New account with no posts yet - show all zeros
+                            for p in account_config.get('platforms', []):
+                                emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
+                                limit = account_config.get('kpi_limit', 10)
+                                platform_summary.append(f"{emoji}0/{limit} • {limit} left")
                         
                         account_line = f"**{acc}**: {' | '.join(platform_summary)}"
                         if scheduled_today > 0:
