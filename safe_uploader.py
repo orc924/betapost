@@ -225,9 +225,14 @@ class SafeMultiPlatformUploader:
         captions: Dict[str, str],
         username: str = 'aifunnymeme',
         platforms: List[str] = None,
-        drive_file_id: str = None
+        drive_file_id: str = None,
+        _accumulated_skipped: List[str] = None
     ) -> Dict:
-        """Upload video to multiple platforms with safety checks, auto-retry, and platform fallback"""
+        """Upload video to multiple platforms with safety checks, auto-retry, and platform fallback
+        
+        Args:
+            _accumulated_skipped: Internal parameter to track skipped platforms across retries
+        """
         try:
             if not os.path.exists(video_path):
                 self.logger.error(f"Video file not found: {video_path}")
@@ -247,16 +252,24 @@ class SafeMultiPlatformUploader:
             if platforms is None:
                 platforms = self.enabled_platforms.copy()
             
-            allowed_platforms = []
-            skipped_platforms = []
+            # Use accumulated skipped list from previous retries, or create new one
+            if _accumulated_skipped is None:
+                _accumulated_skipped = []
             
-            # Pre-upload platform validation with KPI check
+            allowed_platforms = []
+            newly_skipped = []
+            
+            # Pre-upload platform validation with KPI check (only for platforms not already skipped)
             for platform in platforms:
-                if self._can_post_to_platform(platform, username):
-                    allowed_platforms.append(platform)
-                else:
-                    self.logger.info(f"Pre-upload check: Platform '{platform}' at daily limit, skipping")
-                    skipped_platforms.append(platform)
+                if platform not in _accumulated_skipped:
+                    if self._can_post_to_platform(platform, username):
+                        allowed_platforms.append(platform)
+                    else:
+                        self.logger.info(f"Pre-upload check: Platform '{platform}' at daily limit, skipping")
+                        newly_skipped.append(platform)
+            
+            # Merge newly skipped with accumulated
+            skipped_platforms = _accumulated_skipped + newly_skipped
             
             if not allowed_platforms:
                 self.logger.warning("All platforms have reached daily limits - skipping upload entirely")
@@ -320,40 +333,55 @@ class SafeMultiPlatformUploader:
             if response.status_code != 200:
                 self.logger.error(f"Upload failed with status {response.status_code}: {response.text}")
                 
-                # Handle rate limit errors (429) with auto-retry
+                # Handle rate limit errors (429) with auto-retry and platform fallback
                 if response.status_code == 429:
+                    failed_platform = None
                     try:
                         error_data = response.json()
                         failed_platform = error_data.get('platform', '')
-                        
-                        if failed_platform and failed_platform in allowed_platforms:
-                            self.logger.warning(
-                                f"Platform '{failed_platform}' rate limited. Auto-retrying without it..."
-                            )
-                            
-                            # Remove failed platform and retry
-                            allowed_platforms.remove(failed_platform)
-                            skipped_platforms.append(failed_platform)
-                            
-                            if allowed_platforms:
-                                # Recursive retry with remaining platforms
-                                self.logger.info(f"Retrying upload with platforms: {', '.join(allowed_platforms)}")
-                                return self.upload_video(
-                                    video_path=video_path,
-                                    captions=captions,
-                                    username=username,
-                                    platforms=allowed_platforms,
-                                    drive_file_id=drive_file_id
-                                )
-                            else:
-                                self.logger.error("All platforms rate limited, upload failed")
-                                return {
-                                    'success': False,
-                                    'error': 'All platforms have reached their rate limits',
-                                    'skipped_platforms': skipped_platforms
-                                }
                     except:
-                        pass
+                        # If error response is not JSON, try to extract platform from text
+                        self.logger.warning("429 error response is not JSON, attempting text parsing")
+                        try:
+                            error_text = response.text.lower()
+                            for platform in allowed_platforms:
+                                if platform in error_text:
+                                    failed_platform = platform
+                                    break
+                        except:
+                            pass
+                    
+                    if failed_platform and failed_platform in allowed_platforms:
+                        self.logger.warning(
+                            f"Platform '{failed_platform}' rate limited (429). Auto-retrying without it..."
+                        )
+                        
+                        # Remove failed platform and add to skipped list
+                        allowed_platforms.remove(failed_platform)
+                        skipped_platforms.append(failed_platform)
+                        
+                        if allowed_platforms:
+                            # Recursive retry with remaining platforms and accumulated skipped list
+                            self.logger.info(f"Retrying upload with platforms: {', '.join(allowed_platforms)}")
+                            return self.upload_video(
+                                video_path=video_path,
+                                captions=captions,
+                                username=username,
+                                platforms=allowed_platforms,
+                                drive_file_id=drive_file_id,
+                                _accumulated_skipped=skipped_platforms
+                            )
+                        else:
+                            self.logger.error("All platforms rate limited, upload failed")
+                            return {
+                                'success': False,
+                                'error': 'All platforms have reached their rate limits',
+                                'skipped_platforms': skipped_platforms,
+                                'auto_skipped': True
+                            }
+                    else:
+                        # Couldn't determine which platform failed, log and continue to raise
+                        self.logger.warning(f"429 error but couldn't determine failed platform: {response.text[:200]}")
             
             response.raise_for_status()
             result_data = response.json()
