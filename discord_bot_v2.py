@@ -865,12 +865,18 @@ class AutoRepostBotV2(commands.Bot):
                         video_path
                     )
                     
+                    # Get account platforms for targeted posting
+                    account = self.account_manager.get_account(username)
+                    account_platforms = account.get('platforms', []) if account else None
+                    
                     result = await loop.run_in_executor(
                         self.executor,
                         self.uploader.upload_video,
                         video_path,
                         captions,
-                        username
+                        username,
+                        account_platforms,
+                        file_id  # Pass drive_file_id for assignment validation
                     )
                     
                     if result['success']:

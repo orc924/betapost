@@ -184,18 +184,65 @@ class SafeMultiPlatformUploader:
             'error': f'Upload status check timed out after {max_attempts * wait_seconds} seconds'
         }
     
+    def validate_file_assignment(self, drive_file_id: str, username: str) -> Dict:
+        """Validate that a file is correctly assigned to an account before posting
+        
+        This prevents cross-account posting errors and duplicates
+        
+        Args:
+            drive_file_id: Google Drive file ID
+            username: Expected account username
+            
+        Returns:
+            Dict with 'valid' (bool) and 'message' (str)
+        """
+        from scheduling_queue import SchedulingQueue
+        queue = SchedulingQueue()
+        
+        assignment = queue.get_file_assignment(drive_file_id)
+        
+        if not assignment:
+            # File not in queue - new instant post is OK
+            return {'valid': True, 'message': 'New file, no assignment conflict'}
+        
+        if assignment['username'] != username:
+            return {
+                'valid': False, 
+                'message': f"File already assigned to {assignment['username']}, cannot post to {username}"
+            }
+        
+        if assignment['status'] in ['posted', 'processing']:
+            return {
+                'valid': False,
+                'message': f"File already {assignment['status']} for {username}"
+            }
+        
+        return {'valid': True, 'message': f'File correctly assigned to {username}'}
+    
     def upload_video(
         self,
         video_path: str,
         captions: Dict[str, str],
         username: str = 'aifunnymeme',
-        platforms: List[str] = None
+        platforms: List[str] = None,
+        drive_file_id: str = None
     ) -> Dict:
-        """Upload video to multiple platforms with safety checks"""
+        """Upload video to multiple platforms with safety checks and assignment validation"""
         try:
             if not os.path.exists(video_path):
                 self.logger.error(f"Video file not found: {video_path}")
                 return {'success': False, 'error': 'Video file not found'}
+            
+            # Validate file assignment if drive_file_id provided
+            if drive_file_id:
+                validation = self.validate_file_assignment(drive_file_id, username)
+                if not validation['valid']:
+                    self.logger.error(f"File assignment validation failed: {validation['message']}")
+                    return {
+                        'success': False,
+                        'error': f"Assignment validation failed: {validation['message']}"
+                    }
+                self.logger.info(f"File assignment validated: {validation['message']}")
             
             if platforms is None:
                 platforms = self.enabled_platforms.copy()

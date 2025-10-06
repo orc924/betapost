@@ -102,19 +102,71 @@ class SchedulingQueue:
         else:
             return now_ny.replace(hour=9, minute=0, second=0, microsecond=0)
     
-    def is_file_already_scheduled_or_posted(self, drive_file_id: str) -> bool:
+    def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None) -> Dict:
         """Check if a file ID is already in the queue with pending or posted status
         
         Args:
             drive_file_id: Google Drive file ID to check
+            username: Optional account username to check for specific account ownership
             
         Returns:
-            True if file is already scheduled/posted, False otherwise
+            Dict with:
+            - 'exists': bool - True if file exists in queue
+            - 'username': str - Account that has the file (if exists)
+            - 'status': str - Current status (if exists)
+            - 'is_conflict': bool - True if file assigned to different account than requested
         """
         for post in self.queue:
-            if post['drive_file_id'] == drive_file_id and post['status'] in ['pending', 'posted']:
-                return True
+            if post['drive_file_id'] == drive_file_id and post['status'] in ['pending', 'posted', 'processing']:
+                is_conflict = username and post['username'] != username
+                return {
+                    'exists': True,
+                    'username': post['username'],
+                    'status': post['status'],
+                    'is_conflict': is_conflict,
+                    'message': f"File {drive_file_id} already {post['status']} for {post['username']}"
+                }
+        return {'exists': False, 'is_conflict': False}
+    
+    def is_file_assigned_to_account(self, drive_file_id: str, username: str) -> bool:
+        """Check if a file is already assigned to a specific account
+        
+        This prevents the same video from being posted to multiple accounts
+        
+        Args:
+            drive_file_id: Google Drive file ID
+            username: Account username
+            
+        Returns:
+            True if file is assigned to this account, False otherwise
+        """
+        for post in self.queue:
+            if post['drive_file_id'] == drive_file_id:
+                if post['username'] == username:
+                    return True
+                else:
+                    # File exists but for different account - this is a conflict!
+                    self.logger.warning(f"File {drive_file_id} already assigned to {post['username']}, cannot assign to {username}")
+                    return False
         return False
+    
+    def get_file_assignment(self, drive_file_id: str) -> Optional[Dict]:
+        """Get the account assignment for a file
+        
+        Args:
+            drive_file_id: Google Drive file ID
+            
+        Returns:
+            Dict with username and status if file is assigned, None otherwise
+        """
+        for post in self.queue:
+            if post['drive_file_id'] == drive_file_id:
+                return {
+                    'username': post['username'],
+                    'status': post['status'],
+                    'filename': post.get('filename', 'unknown')
+                }
+        return None
     
     def schedule_posts(self, username: str, drive_file_ids: List[str], filenames: List[str], remaining_kpi: Optional[int] = None) -> List[Dict]:
         """Schedule multiple posts with randomized times
@@ -208,17 +260,26 @@ class SchedulingQueue:
             all_times.extend(tomorrow_times)
         
         # CRITICAL: Filter out file IDs that are already scheduled or posted
-        already_in_queue = {post['drive_file_id'] for post in self.queue 
-                           if post['username'] == username and post['status'] in ['pending', 'posted']}
-        
+        # AND detect cross-account conflicts
         filtered_files = []
         filtered_filenames = []
         skipped_count = 0
         
         for file_id, filename in zip(drive_file_ids, filenames):
-            if file_id in already_in_queue:
-                self.logger.warning(f"Skipping duplicate file already in queue: {filename}")
-                skipped_count += 1
+            assignment_check = self.is_file_already_scheduled_or_posted(file_id, username)
+            
+            if assignment_check['exists']:
+                if assignment_check['is_conflict']:
+                    # File assigned to different account - this is a critical error!
+                    self.logger.error(
+                        f"CONFLICT: File {filename} already assigned to {assignment_check['username']}, "
+                        f"cannot schedule for {username}"
+                    )
+                    skipped_count += 1
+                else:
+                    # File already scheduled/posted for same account - normal duplicate skip
+                    self.logger.warning(f"Skipping duplicate file already in queue for {username}: {filename}")
+                    skipped_count += 1
             else:
                 filtered_files.append(file_id)
                 filtered_filenames.append(filename)
