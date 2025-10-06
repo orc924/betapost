@@ -200,6 +200,7 @@ class AutoRepostBotV2(commands.Bot):
             ('YouTube', 'youtube'),
             ('Instagram', 'instagram'),
             ('X (Twitter)', 'x'),
+            ('Threads', 'threads'),
             ('All Platforms', 'all')
         ]
         return [
@@ -365,7 +366,7 @@ class AutoRepostBotV2(commands.Bot):
                 return
             
             # Check KPI limits for target platforms
-            target_platforms = [platform] if platform != 'all' else account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x'])
+            target_platforms = [platform] if platform != 'all' else account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
             blocked_platforms = []
             allowed_platforms = []
             
@@ -453,7 +454,7 @@ class AutoRepostBotV2(commands.Bot):
                     # Show per-platform KPI summary
                     kpi_summary = []
                     for p, pstatus in status['platforms'].items():
-                        emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏'}.get(p, '📱')
+                        emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
                         if pstatus['limit'] == 'Unlimited':
                             kpi_summary.append(f"{emoji}{pstatus['posts']}")
                         else:
@@ -493,7 +494,7 @@ class AutoRepostBotV2(commands.Bot):
                 )
                 
                 # Per-platform breakdown
-                platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏'}
+                platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
                 for platform, pstatus in status['platforms'].items():
                     emoji = platform_emojis.get(platform, '📱')
                     platform_name = platform.capitalize()
@@ -943,7 +944,7 @@ class AutoRepostBotV2(commands.Bot):
                         # Show per-platform summary
                         platform_summary = []
                         for p, pstatus in status['platforms'].items():
-                            emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏'}.get(p, '📱')
+                            emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p, '📱')
                             if pstatus['limit'] == 'Unlimited':
                                 platform_summary.append(f"{emoji}{pstatus['posts']}")
                             else:

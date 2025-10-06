@@ -32,12 +32,13 @@ def get_config_from_env():
             "bot_token": os.getenv('DISCORD_BOT_TOKEN')
         },
         "platforms": {
-            "enabled": ["tiktok", "youtube", "instagram", "x"],
+            "enabled": ["tiktok", "youtube", "instagram", "x", "threads"],
             "usernames": {
                 "tiktok": os.getenv('TIKTOK_USERNAME', ''),
                 "youtube": os.getenv('YOUTUBE_USERNAME', ''),
                 "x": os.getenv('TWITTER_USERNAME', ''),
-                "instagram": os.getenv('INSTAGRAM_USERNAME', '')
+                "instagram": os.getenv('INSTAGRAM_USERNAME', ''),
+                "threads": os.getenv('THREADS_USERNAME', '')
             },
             "platform_settings": {
                 "tiktok": {
@@ -59,6 +60,11 @@ def get_config_from_env():
                     "caption_style": "engaging",
                     "max_length": 2200,
                     "hashtag_count": 10
+                },
+                "threads": {
+                    "caption_style": "concise",
+                    "max_length": 500,
+                    "hashtag_count": 3
                 }
             }
         },
