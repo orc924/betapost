@@ -726,6 +726,43 @@ class SchedulingQueue:
             self.logger.error(f"Error marking post as processing: {e}")
             return False
     
+    def mark_as_posted(self, post_id: str):
+        """Mark a scheduled post as successfully posted"""
+        try:
+            with SessionLocal() as session:
+                post = session.query(ScheduledPost).filter(
+                    ScheduledPost.id == post_id
+                ).first()
+                
+                if post:
+                    post.status = 'posted'
+                    post.posted_at = datetime.now(self.ny_tz)
+                    session.commit()
+                    self.logger.info(f"Marked post {post_id} as posted")
+                    return True
+                return False
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error marking post as posted: {e}")
+            return False
+    
+    def mark_as_failed(self, post_id: str, error_message: str = None):
+        """Mark a scheduled post as failed"""
+        try:
+            with SessionLocal() as session:
+                post = session.query(ScheduledPost).filter(
+                    ScheduledPost.id == post_id
+                ).first()
+                
+                if post:
+                    post.status = 'failed'
+                    session.commit()
+                    self.logger.error(f"Marked post {post_id} as failed: {error_message}")
+                    return True
+                return False
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error marking post as failed: {e}")
+            return False
+    
     def reset_stuck_processing_posts(self, timeout_minutes: int = 5) -> int:
         """Reset posts that have been stuck in processing status for too long
         
