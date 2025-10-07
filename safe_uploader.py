@@ -1121,6 +1121,42 @@ class SafeMultiPlatformUploader:
             
         except requests.exceptions.RequestException as e:
             self.logger.error(f"Upload request failed: {e}")
+            
+            # Log platform attempts as failed so retry system can pick them up
+            try:
+                account = self.account_manager.get_account(username)
+                if account and 'platforms' in locals() and platforms:
+                    # Create a failed result for all platforms being attempted
+                    error_message = f"API timeout: {str(e)}"
+                    failed_result = {
+                        'success': False,
+                        'response': {
+                            'results': {}
+                        }
+                    }
+                    
+                    # Mark each platform as failed with the timeout error
+                    for platform in platforms:
+                        failed_result['response']['results'][platform] = {
+                            'platform': platform,
+                            'success': False,
+                            'error': error_message,
+                            'error_message': error_message
+                        }
+                    
+                    # Log the failed attempts so retry system can pick them up
+                    self._log_platform_attempt(
+                        account_id=str(account['id']),
+                        platforms=platforms,
+                        video_path=video_path,
+                        result=failed_result,
+                        drive_file_id=drive_file_id,
+                        scheduled_post_id=scheduled_post_id
+                    )
+                    self.logger.info(f"Logged {len(platforms)} platform failures for retry: {platforms}")
+            except Exception as log_error:
+                self.logger.error(f"Failed to log platform attempts after API error: {log_error}")
+            
             return {'success': False, 'error': str(e)}
         except Exception as e:
             self.logger.error(f"Unexpected error during upload: {e}")
