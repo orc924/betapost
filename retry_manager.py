@@ -1,6 +1,6 @@
 from database.db import SessionLocal
 from database.models import PlatformUploadAttempt, Account, ScheduledPost
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional
 import logging
 from sqlalchemy import and_, func, or_
@@ -217,7 +217,7 @@ class RetryManager:
             
             backoff_delay = RetryManager.calculate_backoff_delay(latest_attempt.attempt_number)
             next_retry_time = latest_attempt.timestamp + backoff_delay
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             
             if current_time < next_retry_time:
                 time_remaining = next_retry_time - current_time
@@ -265,7 +265,7 @@ class RetryManager:
         """
         db = SessionLocal()
         try:
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             
             latest_failed_attempts = db.query(
                 PlatformUploadAttempt.account_id,
