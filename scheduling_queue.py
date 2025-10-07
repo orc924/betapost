@@ -20,7 +20,10 @@ class SchedulingQueue:
     
     def __init__(self, queue_file: str = "logs/scheduled_posts.json"):
         self.logger = logging.getLogger('SchedulingQueue')
-        self.ny_tz = pytz.timezone('Asia/Bangkok')
+        # Use NY timezone for internal scheduling calculations (prevents clustering)
+        # Bangkok timezone is only for DISPLAY to user
+        self.ny_tz = pytz.timezone('America/New_York')
+        self.display_tz = pytz.timezone('Asia/Bangkok')
     
     def _load_queue(self) -> List[Dict]:
         """Load scheduled posts queue from database"""

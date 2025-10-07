@@ -72,7 +72,8 @@ class GoogleDriveMonitor:
     def get_new_videos(self) -> List[Dict]:
         """Get list of new video files"""
         try:
-            query = f"'{self.folder_id}' in parents and (mimeType contains 'video/' or name contains '.mp4')"
+            # CRITICAL: Only accept actual video files by mimetype, exclude Google Docs/Sheets/etc
+            query = f"'{self.folder_id}' in parents and mimeType contains 'video/' and not mimeType contains 'google-apps'"
             results = self.service.files().list(
                 q=query,
                 pageSize=100,
@@ -255,8 +256,8 @@ class GoogleDriveMonitor:
         all_videos = []
         
         try:
-            # Get videos in current folder
-            query = f"'{folder_id}' in parents and (mimeType contains 'video/' or name contains '.mp4' or name contains '.mov' or name contains '.avi') and trashed=false"
+            # Get videos in current folder - CRITICAL: Only actual video files by mimetype
+            query = f"'{folder_id}' in parents and mimeType contains 'video/' and not mimeType contains 'google-apps' and trashed=false"
             results = self.service.files().list(
                 q=query,
                 pageSize=100,

@@ -280,6 +280,20 @@ class SafeMultiPlatformUploader:
             if platforms is None:
                 platforms = self.enabled_platforms.copy()
             
+            # CRITICAL: Only use platforms that this account actually has configured
+            # Get account's configured platforms from database
+            account = self.account_manager.get_account(username)
+            if account:
+                account_platforms = account.get('platforms', [])
+                # Intersect requested platforms with account's platforms
+                original_platforms = platforms.copy()
+                platforms = [p for p in platforms if p in account_platforms]
+                
+                if set(original_platforms) != set(platforms):
+                    removed = set(original_platforms) - set(platforms)
+                    self.logger.warning(f"Removed unconfigured platforms for {username}: {removed}")
+                    self.logger.info(f"Using account platforms: {platforms}")
+            
             if drive_file_id:
                 validation = self.validate_file_assignment(drive_file_id, username, platforms)
                 if not validation['valid']:
