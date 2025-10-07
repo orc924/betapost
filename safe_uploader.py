@@ -167,6 +167,7 @@ class SafeMultiPlatformUploader:
                     self.logger.info("Upload completed successfully!")
                     
                     # Convert results array to platform_urls dictionary
+                    from urllib.parse import quote
                     results = status_data.get('results', [])
                     platform_urls = {}
                     if isinstance(results, list):
@@ -175,7 +176,9 @@ class SafeMultiPlatformUploader:
                                 platform = platform_result.get('platform')
                                 url = platform_result.get('post_url')
                                 if platform and url:
-                                    platform_urls[platform] = {'url': url}
+                                    # URL-encode the URL to handle spaces in usernames (e.g., TikTok display names)
+                                    url_encoded = quote(url, safe=':/?#[]@!$&\'()*+,;=')
+                                    platform_urls[platform] = {'url': url_encoded}
                     
                     return {
                         'success': True,
@@ -437,9 +440,17 @@ class SafeMultiPlatformUploader:
                     'platform_urls': status_result.get('platform_urls', {})
                 }
             else:
+                from urllib.parse import quote
                 platform_urls = {}
                 if 'results' in result_data:
-                    platform_urls = result_data['results']
+                    # URL-encode URLs in synchronous response
+                    for platform, platform_data in result_data['results'].items():
+                        if isinstance(platform_data, dict) and 'url' in platform_data:
+                            url = platform_data['url']
+                            url_encoded = quote(url, safe=':/?#[]@!$&\'()*+,;=')
+                            platform_urls[platform] = {'url': url_encoded}
+                        else:
+                            platform_urls[platform] = platform_data
                 
                 result = {
                     'success': True,
