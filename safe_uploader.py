@@ -165,11 +165,23 @@ class SafeMultiPlatformUploader:
                 
                 if status == 'completed':
                     self.logger.info("Upload completed successfully!")
+                    
+                    # Convert results array to platform_urls dictionary
+                    results = status_data.get('results', [])
+                    platform_urls = {}
+                    if isinstance(results, list):
+                        for platform_result in results:
+                            if isinstance(platform_result, dict):
+                                platform = platform_result.get('platform')
+                                url = platform_result.get('post_url')
+                                if platform and url:
+                                    platform_urls[platform] = {'url': url}
+                    
                     return {
                         'success': True,
                         'status': 'completed',
-                        'results': status_data.get('results', {}),
-                        'platform_urls': status_data.get('results', {})
+                        'results': results,
+                        'platform_urls': platform_urls
                     }
                 elif status == 'failed':
                     self.logger.error(f"Upload failed: {status_data.get('error', 'Unknown error')}")
