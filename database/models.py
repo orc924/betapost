@@ -40,7 +40,7 @@ class ScheduledPost(Base):
     
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'processing', 'posted', 'failed', 'cancelled')",
+            "status IN ('pending', 'processing', 'posted', 'partial', 'failed', 'cancelled')",
             name="check_status_valid"
         ),
         UniqueConstraint("account_id", "drive_file_id", name="unique_account_file"),
@@ -80,3 +80,36 @@ class RollingMetric(Base):
     )
     
     account = relationship("Account", back_populates="rolling_metrics")
+
+
+class PlatformUploadAttempt(Base):
+    """
+    Advanced tracking table for per-platform upload attempts.
+    Enables smart retry logic and complete audit trail.
+    """
+    __tablename__ = "platform_upload_attempts"
+    
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True)
+    scheduled_post_id = Column(UUID(as_uuid=True), ForeignKey("scheduled_posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    drive_file_id = Column(Text, nullable=False, index=True)
+    filename = Column(Text, nullable=False)
+    upload_date = Column(DateTime(timezone=True), nullable=False, index=True)
+    platform = Column(Text, nullable=False, index=True)
+    attempt_number = Column(Integer, nullable=False, default=1)
+    timestamp = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    success = Column(Boolean, nullable=False, default=False)
+    error_reason = Column(Text, nullable=True)
+    post_url = Column(Text, nullable=True)
+    post_id = Column(Text, nullable=True)
+    response_data = Column(JSONB, nullable=True, default=dict)
+    
+    __table_args__ = (
+        CheckConstraint(
+            "platform IN ('tiktok', 'youtube', 'instagram', 'x', 'threads')",
+            name="check_platform_valid"
+        ),
+    )
+    
+    account = relationship("Account")
+    scheduled_post = relationship("ScheduledPost")

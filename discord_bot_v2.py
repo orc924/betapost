@@ -20,6 +20,7 @@ from ai_caption_generator import AICaptionGenerator
 from safe_uploader import SafeMultiPlatformUploader
 from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
+from retry_manager import RetryManager
 from database import SessionLocal, ScheduledPost, Account
 
 
@@ -197,6 +198,56 @@ class AutoRepostBotV2(commands.Bot):
         # Cache for fast autocomplete (updated every 60s)
         self._accounts_cache = []
         self._accounts_cache_time = 0
+    
+    def format_platform_status(self, platform_results: Dict, attempt_numbers: Dict = None) -> str:
+        """Format platform results with emojis and URLs
+        
+        Args:
+            platform_results: {platform: {success: bool, url: str, error: str}}
+            attempt_numbers: {platform: attempt_number} for retry tracking
+            
+        Returns:
+            Formatted string with emojis and platform status
+        """
+        platform_emojis = {
+            'tiktok': '🎵',
+            'youtube': '📺',
+            'instagram': '📸',
+            'x': '𝕏',
+            'threads': '🧵'
+        }
+        platform_names = {
+            'tiktok': 'TikTok',
+            'youtube': 'YouTube',
+            'instagram': 'Instagram',
+            'x': 'X',
+            'threads': 'Threads'
+        }
+        
+        status_lines = []
+        
+        for platform, result in platform_results.items():
+            emoji = platform_emojis.get(platform, '📱')
+            name = platform_names.get(platform, platform.title())
+            
+            if result.get('success'):
+                url = result.get('url', '')
+                if url:
+                    status_lines.append(f"✅ **{name}** - {url}")
+                else:
+                    status_lines.append(f"✅ **{name}**")
+            else:
+                error = result.get('error', 'Unknown error')
+                if attempt_numbers and platform in attempt_numbers:
+                    attempt = attempt_numbers[platform]
+                    if attempt >= 5:
+                        status_lines.append(f"❌ **{name}** - Failed after 5 attempts ({error})")
+                    else:
+                        status_lines.append(f"⏳ **{name}** - Retry attempt {attempt}/5 ({error})")
+                else:
+                    status_lines.append(f"❌ **{name}** - {error}")
+        
+        return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for username parameter - instant hardcoded list"""
@@ -1209,6 +1260,179 @@ class AutoRepostBotV2(commands.Bot):
     async def scheduler_loop(self):
         """Background task to process scheduled posts"""
         try:
+            retry_manager = RetryManager()
+            retry_entries = retry_manager.get_posts_needing_retry(limit=5)
+            
+            if retry_entries:
+                self.logger.info(f"🔄 Found {len(retry_entries)} platform retry entry(ies)")
+            
+            for retry_entry in retry_entries:
+                try:
+                    username = retry_entry['username']
+                    file_id = retry_entry['drive_file_id']
+                    filename = retry_entry['filename']
+                    platform = retry_entry['platform']
+                    account_id = retry_entry['account_id']
+                    scheduled_post_id = retry_entry.get('scheduled_post_id')
+                    attempt_number = retry_entry.get('attempt_number', 1)
+                    
+                    self.logger.info(f"🔄 Retrying platform {platform} for {filename} (attempt {attempt_number + 1}/5)")
+                    
+                    if self.notification_channel:
+                        platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                        platform_emoji = platform_emojis.get(platform, '📱')
+                        
+                        await self.notification_channel.send(
+                            f"🔄 **Retrying Platform**\n"
+                            f"📹 Filename: {filename}\n"
+                            f"👤 Account: {username}\n"
+                            f"🎯 Platform: {platform_emoji} {platform.title()}\n"
+                            f"📊 Attempt {attempt_number + 1}/5"
+                        )
+                    
+                    account = self.account_manager.get_account(username)
+                    if not account:
+                        self.logger.error(f"Account {username} not found for retry")
+                        continue
+                    
+                    downloads_dir = self.config['storage']['downloads_dir']
+                    video_path = os.path.join(downloads_dir, filename)
+                    
+                    loop = asyncio.get_event_loop()
+                    
+                    success = await loop.run_in_executor(
+                        self.executor, 
+                        self.drive_monitor.download_video, 
+                        file_id, 
+                        video_path
+                    )
+                    
+                    if not success:
+                        self.logger.error(f"❌ Retry download failed for {filename}")
+                        if self.notification_channel:
+                            await self.notification_channel.send(
+                                f"❌ **Retry download failed for {username}**: {filename}"
+                            )
+                        continue
+                    
+                    captions = await loop.run_in_executor(
+                        self.executor,
+                        self.caption_generator.generate_all_platform_captions,
+                        video_path
+                    )
+                    
+                    single_platform = [platform]
+                    result = await loop.run_in_executor(
+                        self.executor,
+                        self.uploader.upload_video,
+                        video_path,
+                        captions,
+                        username,
+                        single_platform,
+                        file_id,
+                        scheduled_post_id
+                    )
+                    
+                    successful_platforms = result.get('successful_platforms', [])
+                    failed_platforms = result.get('failed_platforms', [])
+                    platform_results = result.get('platform_results', {})
+                    
+                    if platform in successful_platforms:
+                        self.logger.info(f"✅ Retry successful for {filename} on {platform}")
+                        
+                        if scheduled_post_id:
+                            db = SessionLocal()
+                            try:
+                                scheduled_post = db.query(ScheduledPost).filter(ScheduledPost.id == scheduled_post_id).first()
+                                if scheduled_post:
+                                    expected_platforms = scheduled_post.platforms or []
+                                    
+                                    all_successful = retry_manager.check_all_platforms_successful(
+                                        account_id, file_id, expected_platforms
+                                    )
+                                    
+                                    if all_successful:
+                                        self.scheduling_queue.mark_as_posted(scheduled_post_id)
+                                        self.account_manager.record_post(username, [platform])
+                                        self.logger.info(f"✅ All platforms now successful for {filename}, marked as posted")
+                                        
+                                        if self.notification_channel:
+                                            platform_result = platform_results.get(platform, {})
+                                            url = platform_result.get('url', '')
+                                            url_str = f" - {url}" if url else ""
+                                            
+                                            await self.notification_channel.send(
+                                                f"✅ **All Platforms Complete!**\n"
+                                                f"📹 Filename: {filename}\n"
+                                                f"👤 Account: {username}\n"
+                                                f"🎉 Final platform {platform.title()} succeeded{url_str}\n\n"
+                                                f"✅ Post marked as complete - all platforms successful!"
+                                            )
+                                    else:
+                                        remaining_failed = retry_manager.get_failed_platforms_for_post(account_id, file_id)
+                                        self.scheduling_queue.mark_post_partial(
+                                            scheduled_post_id, 
+                                            successful_platforms, 
+                                            [{'platform': p} for p in remaining_failed]
+                                        )
+                                        self.account_manager.record_post(username, [platform])
+                                        self.logger.info(
+                                            f"✅ Platform {platform} succeeded for {filename}, "
+                                            f"but still waiting for: {remaining_failed}"
+                                        )
+                                        
+                                        if self.notification_channel:
+                                            platform_result = platform_results.get(platform, {})
+                                            url = platform_result.get('url', '')
+                                            url_str = f" - {url}" if url else ""
+                                            
+                                            await self.notification_channel.send(
+                                                f"✅ **Platform Retry Successful**\n"
+                                                f"📹 Filename: {filename}\n"
+                                                f"👤 Account: {username}\n"
+                                                f"✅ {platform.title()} succeeded{url_str}\n\n"
+                                                f"⏳ Still waiting for: {', '.join(remaining_failed)}"
+                                            )
+                            finally:
+                                db.close()
+                    
+                    elif platform in [f.get('platform') if isinstance(f, dict) else f for f in failed_platforms]:
+                        self.logger.warning(f"⚠️ Retry failed for {filename} on {platform} (attempt {attempt_number + 1}/5)")
+                        
+                        if self.notification_channel:
+                            platform_result = platform_results.get(platform, {})
+                            error = platform_result.get('error', 'Unknown error')
+                            
+                            backoff_delay = retry_manager.calculate_backoff_delay(attempt_number + 1)
+                            next_retry = datetime.utcnow() + backoff_delay
+                            
+                            if attempt_number + 1 >= 5:
+                                await self.notification_channel.send(
+                                    f"❌ **Platform Failed After Max Retries**\n"
+                                    f"📹 Filename: {filename}\n"
+                                    f"👤 Account: {username}\n"
+                                    f"❌ {platform.title()} failed after 5 attempts\n"
+                                    f"📝 Error: {error}\n\n"
+                                    f"⚠️ Manual intervention may be required"
+                                )
+                            else:
+                                await self.notification_channel.send(
+                                    f"⏳ **Platform Retry Failed**\n"
+                                    f"📹 Filename: {filename}\n"
+                                    f"👤 Account: {username}\n"
+                                    f"❌ {platform.title()} failed (attempt {attempt_number + 1}/5)\n"
+                                    f"📝 Error: {error}\n\n"
+                                    f"🔄 Next retry: {next_retry.strftime('%I:%M %p')}"
+                                )
+                    
+                    try:
+                        os.remove(video_path)
+                    except:
+                        pass
+                        
+                except Exception as e:
+                    self.logger.error(f"Error processing retry for {retry_entry.get('filename', 'unknown')}: {e}")
+            
             due_posts = self.scheduling_queue.get_due_posts()
             
             for post in due_posts:
@@ -1301,70 +1525,71 @@ class AutoRepostBotV2(commands.Bot):
                         captions,
                         username,
                         post_platforms,
-                        file_id  # Pass drive_file_id for assignment validation
+                        file_id,
+                        post_id
                     )
                     
-                    if result['success']:
+                    successful_platforms = result.get('successful_platforms', [])
+                    failed_platforms = result.get('failed_platforms', [])
+                    requested_platforms = post_platforms
+                    
+                    if successful_platforms and not failed_platforms:
                         self.scheduling_queue.mark_as_posted(post_id)
-                        self.account_manager.record_post(username, result['platforms'])
+                        self.account_manager.record_post(username, successful_platforms)
+                        self.logger.info(f"✅ All platforms successful for {filename}: {successful_platforms}")
                         
                         if self.notification_channel:
-                            # Build success message with platform emojis
-                            platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
-                            successful_platforms = result['platforms']
-                            skipped_platforms = result.get('skipped_platforms', [])
+                            platform_results = result.get('platform_results', {})
+                            platform_status = self.format_platform_status(platform_results)
                             
-                            platforms_str = ', '.join([f"{platform_emojis.get(p, '📱')} {p.upper()}" for p in successful_platforms])
-                            
-                            message = f"✅ **Scheduled post completed!**\n"
-                            message += f"Account: {username}\n"
-                            if successful_platforms:
-                                message += f"Platforms: {platforms_str}"
-                            
-                            await self.notification_channel.send(message)
-                            
-                            # Show platform URLs for successful uploads
-                            platform_urls = result.get('platform_urls', {})
-                            if platform_urls:
-                                for platform, platform_data in platform_urls.items():
-                                    if isinstance(platform_data, dict):
-                                        video_url = platform_data.get('url')
-                                        if video_url:
-                                            emoji = platform_emojis.get(platform, '🔗')
-                                            await self.notification_channel.send(f"{emoji} {platform.upper()}: {video_url}")
-                            
-                            # Fallback: check old response format
-                            elif result.get('response'):
-                                api_response = result.get('response', {})
-                                if isinstance(api_response, dict) and 'results' in api_response:
-                                    for platform in result['platforms']:
-                                        platform_result = api_response.get('results', {}).get(platform, {})
-                                        video_url = platform_result.get('url')
-                                        if video_url:
-                                            emoji = platform_emojis.get(platform, '🔗')
-                                            await self.notification_channel.send(f"{emoji} {platform.upper()}: {video_url}")
-                            
-                            # Show skipped platforms with specific reasons
-                            if skipped_platforms:
-                                skip_reasons = result.get('skip_reasons', {})
-                                skip_messages = []
-                                for platform in skipped_platforms:
-                                    emoji = platform_emojis.get(platform, '⚠️')
-                                    reason = skip_reasons.get(platform, 'Unknown reason')
-                                    skip_messages.append(f"{emoji} {platform.upper()}: {reason}")
-                                
-                                skip_text = '\n'.join(skip_messages)
-                                await self.notification_channel.send(
-                                    f"⚠️ **Skipped platforms**:\n{skip_text}"
-                                )
+                            await self.notification_channel.send(
+                                f"✅ **Video Posted Successfully!**\n"
+                                f"📹 Filename: {filename}\n"
+                                f"👤 Account: {username}\n\n"
+                                f"{platform_status}"
+                            )
+                    elif successful_platforms and failed_platforms:
+                        self.scheduling_queue.mark_post_partial(post_id, successful_platforms, failed_platforms)
+                        self.account_manager.record_post(username, successful_platforms)
+                        failed_list = [f['platform'] for f in failed_platforms] if isinstance(failed_platforms[0] if failed_platforms else None, dict) else failed_platforms
+                        self.logger.warning(f"⚠️ Partial success for {filename}: {successful_platforms} ✅, {failed_list} ❌")
                         
+                        if self.notification_channel:
+                            platform_results = result.get('platform_results', {})
+                            platform_status = self.format_platform_status(platform_results)
+                            
+                            await self.notification_channel.send(
+                                f"⚠️ **Partial Upload Success**\n"
+                                f"📹 Filename: {filename}\n"
+                                f"👤 Account: {username}\n\n"
+                                f"{platform_status}\n\n"
+                                f"🔄 Will retry failed platforms automatically"
+                            )
+                    elif not successful_platforms and failed_platforms:
+                        error_msg = f"All platforms failed: {', '.join([f['platform'] for f in failed_platforms] if isinstance(failed_platforms[0] if failed_platforms else None, dict) else failed_platforms)}"
+                        self.scheduling_queue.mark_as_failed(post_id, error_msg)
+                        self.logger.error(f"❌ All platforms failed for {filename}")
+                        
+                        if self.notification_channel:
+                            platform_results = result.get('platform_results', {})
+                            platform_status = self.format_platform_status(platform_results)
+                            
+                            await self.notification_channel.send(
+                                f"❌ **Upload Failed**\n"
+                                f"📹 Filename: {filename}\n"
+                                f"👤 Account: {username}\n\n"
+                                f"{platform_status}\n\n"
+                                f"🔄 Will retry failed platforms automatically"
+                            )
+                    
+                    if result.get('success') or successful_platforms:
                         file_info = self.drive_monitor.get_file_info(file_id)
                         if file_info:
                             parent_folder_id = file_info.get('parents', [None])[0]
                             if parent_folder_id:
                                 posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
                                 self.drive_monitor.move_file_to_folder(file_id, posted_folder_id)
-                    else:
+                    elif not successful_platforms and not failed_platforms:
                         error_msg = result.get('error', 'Unknown error')
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)
                         if self.notification_channel:

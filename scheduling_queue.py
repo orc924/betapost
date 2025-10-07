@@ -733,7 +733,7 @@ class SchedulingQueue:
             return False
     
     def mark_as_posted(self, post_id: str):
-        """Mark a scheduled post as successfully posted"""
+        """Mark a scheduled post as successfully posted (all platforms succeeded)"""
         try:
             with SessionLocal() as session:
                 post = session.query(ScheduledPost).filter(
@@ -744,11 +744,47 @@ class SchedulingQueue:
                     post.status = 'posted'
                     post.posted_at = datetime.now(self.ny_tz)
                     session.commit()
-                    self.logger.info(f"Marked post {post_id} as posted")
+                    self.logger.info(f"Marked post {post_id} as posted (all platforms successful)")
                     return True
                 return False
         except SQLAlchemyError as e:
             self.logger.error(f"Error marking post as posted: {e}")
+            return False
+    
+    def mark_post_partial(self, post_id: str, successful_platforms: list, failed_platforms: list):
+        """Mark a scheduled post as partially successful (some platforms succeeded, some failed)
+        
+        Args:
+            post_id: UUID of the scheduled post
+            successful_platforms: List of platforms that succeeded
+            failed_platforms: List of platform dicts with 'platform' and 'error' keys
+        """
+        try:
+            with SessionLocal() as session:
+                post = session.query(ScheduledPost).filter(
+                    ScheduledPost.id == post_id
+                ).first()
+                
+                if post:
+                    post.status = 'partial'
+                    
+                    failed_platform_names = [f['platform'] for f in failed_platforms] if isinstance(failed_platforms[0] if failed_platforms else None, dict) else failed_platforms
+                    
+                    metadata = post.post_metadata or {}
+                    metadata['successful_platforms'] = successful_platforms
+                    metadata['failed_platforms'] = failed_platform_names
+                    post.post_metadata = metadata
+                    
+                    session.commit()
+                    
+                    success_str = ', '.join(successful_platforms) if successful_platforms else 'none'
+                    failed_str = ', '.join(failed_platform_names) if failed_platform_names else 'none'
+                    self.logger.warning(f"⚠️ Post {post_id} partially successful: {success_str} ✅, {failed_str} ❌")
+                    
+                    return True
+                return False
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error marking post as partial: {e}")
             return False
     
     def mark_as_failed(self, post_id: str, error_message: str = None):

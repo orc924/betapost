@@ -1,5 +1,5 @@
 from database.db import Base, engine
-from database.models import Account, ScheduledPost, PostingHistory, RollingMetric
+from database.models import Account, ScheduledPost, PostingHistory, RollingMetric, PlatformUploadAttempt
 
 
 def create_tables():

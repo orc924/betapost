@@ -15,6 +15,7 @@ from typing import Dict, List, Optional
 from datetime import datetime, timedelta
 from account_manager import AccountManager
 from database import SessionLocal, PostingHistory, Account
+from database.models import PlatformUploadAttempt, ScheduledPost
 from sqlalchemy.exc import SQLAlchemyError
 
 
@@ -141,15 +142,161 @@ class SafeMultiPlatformUploader:
         self.logger.warning(f"No username provided for platform check, allowing post")
         return True
     
-    def _record_post(self, platforms: List[str], video_path: str, result: Dict, username: str = None, drive_file_id: str = None):
-        """Record a post in history with drive_file_id for duplicate prevention"""
+    def _log_platform_attempt(
+        self,
+        account_id: str,
+        platforms: List[str],
+        video_path: str,
+        result: Dict,
+        drive_file_id: str = None,
+        scheduled_post_id: str = None
+    ) -> Dict:
+        """Log per-platform upload attempts to platform_upload_attempts table
+        
+        Args:
+            account_id: UUID of the account
+            platforms: List of platforms that were attempted
+            video_path: Path to the video file
+            result: Upload result dictionary with platform outcomes
+            drive_file_id: Google Drive file ID
+            scheduled_post_id: UUID of the scheduled post (if available)
+            
+        Returns:
+            Dict with 'successful_platforms' (list), 'failed_platforms' (list with reasons)
+        """
+        try:
+            with SessionLocal() as session:
+                upload_date = datetime.now()
+                
+                if scheduled_post_id:
+                    scheduled_post = session.query(ScheduledPost).filter(
+                        ScheduledPost.id == scheduled_post_id
+                    ).first()
+                    if scheduled_post is not None and scheduled_post.scheduled_at is not None:
+                        upload_date = scheduled_post.scheduled_at
+                
+                successful_platforms = []
+                failed_platforms = []
+                
+                response_data = result.get('response', {})
+                results = response_data.get('results', [])
+                
+                platform_outcomes = {}
+                
+                if isinstance(results, list):
+                    for platform_result in results:
+                        if isinstance(platform_result, dict):
+                            platform = platform_result.get('platform')
+                            if platform:
+                                platform_outcomes[platform] = platform_result
+                elif isinstance(results, dict):
+                    platform_outcomes = results
+                
+                filename = os.path.basename(video_path)
+                
+                for platform in platforms:
+                    platform_data = platform_outcomes.get(platform, {})
+                    
+                    if isinstance(platform_data, dict):
+                        success = platform_data.get('success', False)
+                        error_message = platform_data.get('error_message') or platform_data.get('error')
+                        post_url = platform_data.get('post_url') or platform_data.get('url')
+                        post_id = platform_data.get('platform_post_id') or platform_data.get('post_id')
+                    else:
+                        success = False
+                        error_message = f"No result data for {platform}"
+                        post_url = None
+                        post_id = None
+                    
+                    existing_attempts = session.query(PlatformUploadAttempt).filter(
+                        PlatformUploadAttempt.account_id == account_id,
+                        PlatformUploadAttempt.drive_file_id == drive_file_id,
+                        PlatformUploadAttempt.platform == platform
+                    ).count()
+                    
+                    attempt_number = existing_attempts + 1
+                    
+                    platform_attempt = PlatformUploadAttempt(
+                        account_id=account_id,
+                        scheduled_post_id=scheduled_post_id,
+                        drive_file_id=drive_file_id or '',
+                        filename=filename,
+                        upload_date=upload_date,
+                        platform=platform,
+                        attempt_number=attempt_number,
+                        timestamp=datetime.now(),
+                        success=success,
+                        error_reason=error_message,
+                        post_url=post_url,
+                        post_id=post_id,
+                        response_data=platform_data if isinstance(platform_data, dict) else {}
+                    )
+                    
+                    session.add(platform_attempt)
+                    
+                    if success:
+                        successful_platforms.append(platform)
+                        self.logger.info(f"✅ {platform}: Success (attempt #{attempt_number}) - {post_url}")
+                    else:
+                        failed_platforms.append({
+                            'platform': platform,
+                            'error': error_message,
+                            'attempt': attempt_number
+                        })
+                        self.logger.warning(f"❌ {platform}: Failed (attempt #{attempt_number}) - {error_message}")
+                
+                session.commit()
+                
+                self.logger.info(f"Logged {len(platforms)} platform attempts: {len(successful_platforms)} successful, {len(failed_platforms)} failed")
+                
+                return {
+                    'successful_platforms': successful_platforms,
+                    'failed_platforms': failed_platforms
+                }
+                
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error logging platform attempts: {e}")
+            return {
+                'successful_platforms': [],
+                'failed_platforms': []
+            }
+    
+    def _record_post(self, platforms: List[str], video_path: str, result: Dict, username: str = None, drive_file_id: str = None, scheduled_post_id: str = None) -> Dict:
+        """Record a post in history with drive_file_id for duplicate prevention
+        
+        Returns:
+            Dict with 'successful_platforms' (list), 'failed_platforms' (list), 'platform_results' (dict)
+        """
         try:
             with SessionLocal() as session:
                 account = session.query(Account).filter(Account.username == username).first()
                 
                 if not account:
                     self.logger.error(f"Account {username} not found, cannot record post")
-                    return
+                    return {
+                        'successful_platforms': [],
+                        'failed_platforms': [],
+                        'platform_results': {}
+                    }
+                
+                platform_tracking = self._log_platform_attempt(
+                    account_id=str(account.id),
+                    platforms=platforms,
+                    video_path=video_path,
+                    result=result,
+                    drive_file_id=drive_file_id,
+                    scheduled_post_id=scheduled_post_id
+                )
+                
+                successful_platforms = platform_tracking.get('successful_platforms', [])
+                failed_platforms = platform_tracking.get('failed_platforms', [])
+                
+                if successful_platforms:
+                    overall_success = True
+                elif not successful_platforms and not failed_platforms:
+                    overall_success = False
+                else:
+                    overall_success = len(successful_platforms) > 0
                 
                 post_record = PostingHistory(
                     account_id=account.id,
@@ -157,17 +304,61 @@ class SafeMultiPlatformUploader:
                     platforms=platforms,
                     video_filename=os.path.basename(video_path),
                     drive_file_id=drive_file_id,
-                    success=result.get('success', False),
+                    success=overall_success,
                     response=result.get('response', {})
                 )
                 
                 session.add(post_record)
                 session.commit()
                 
-                self.logger.info(f"Recorded post for {username} to platforms: {', '.join(platforms)}")
+                if len(successful_platforms) == len(platforms):
+                    self.logger.info(f"✅ Full success for {username}: All {len(platforms)} platforms posted")
+                elif successful_platforms:
+                    self.logger.warning(f"⚠️ Partial success for {username}: {len(successful_platforms)}/{len(platforms)} platforms posted")
+                else:
+                    self.logger.error(f"❌ Complete failure for {username}: 0/{len(platforms)} platforms posted")
+                
+                platform_results = {}
+                for platform in successful_platforms:
+                    response_data = result.get('response', {})
+                    results = response_data.get('results', [])
+                    
+                    platform_data = {}
+                    if isinstance(results, list):
+                        for item in results:
+                            if isinstance(item, dict) and item.get('platform') == platform:
+                                platform_data = item
+                                break
+                    elif isinstance(results, dict):
+                        platform_data = results.get(platform, {})
+                    
+                    platform_results[platform] = {
+                        'success': True,
+                        'url': platform_data.get('post_url') or platform_data.get('url', ''),
+                        'error': None
+                    }
+                
+                for failed in failed_platforms:
+                    platform = failed.get('platform')
+                    platform_results[platform] = {
+                        'success': False,
+                        'url': None,
+                        'error': failed.get('error', 'Unknown error')
+                    }
+                
+                return {
+                    'successful_platforms': successful_platforms,
+                    'failed_platforms': failed_platforms,
+                    'platform_results': platform_results
+                }
                 
         except SQLAlchemyError as e:
             self.logger.error(f"Error recording post in database: {e}")
+            return {
+                'successful_platforms': [],
+                'failed_platforms': [],
+                'platform_results': {}
+            }
     
     def _add_random_delay(self, base_seconds: int = 5):
         """Add a random delay to mimic human behavior"""
@@ -529,16 +720,48 @@ class SafeMultiPlatformUploader:
             platforms: Platforms to check for duplicates
             
         Returns:
-            Dict with 'valid' (bool) and 'message' (str)
+            Dict with 'valid' (bool), 'message' (str), 'allowed_platforms' (list)
         """
-        # ONLY check if THIS ACCOUNT already posted it - ignore other accounts!
         if drive_file_id and platforms is not None:
             try:
                 with SessionLocal() as session:
                     account = session.query(Account).filter(Account.username == username).first()
                     
                     if not account:
-                        return {'valid': True, 'message': f'File assignment valid for {username}'}
+                        return {'valid': True, 'message': f'File assignment valid for {username}', 'allowed_platforms': platforms}
+                    
+                    already_successful_platforms = session.query(PlatformUploadAttempt.platform).filter(
+                        PlatformUploadAttempt.account_id == str(account.id),
+                        PlatformUploadAttempt.drive_file_id == drive_file_id,
+                        PlatformUploadAttempt.success == True
+                    ).distinct().all()
+                    
+                    successful_platform_names = [p[0] for p in already_successful_platforms]
+                    
+                    if successful_platform_names:
+                        overlap = [p for p in platforms if p in successful_platform_names]
+                        
+                        if overlap:
+                            allowed_platforms = [p for p in platforms if p not in successful_platform_names]
+                            
+                            if allowed_platforms:
+                                self.logger.warning(
+                                    f"⚠️ Platforms {', '.join(overlap)} already succeeded for {username}/{drive_file_id}. "
+                                    f"Allowing retry of: {', '.join(allowed_platforms)}"
+                                )
+                                return {
+                                    'valid': True,
+                                    'message': f'Skipping already-successful platforms: {", ".join(overlap)}. Allowing: {", ".join(allowed_platforms)}',
+                                    'allowed_platforms': allowed_platforms,
+                                    'skipped_platforms': overlap
+                                }
+                            else:
+                                return {
+                                    'valid': False,
+                                    'message': f"🚫 All requested platforms already succeeded for {username}: {', '.join(overlap)}. Preventing duplicate upload.",
+                                    'allowed_platforms': [],
+                                    'skipped_platforms': overlap
+                                }
                     
                     history_entries = session.query(PostingHistory).filter(
                         PostingHistory.drive_file_id == drive_file_id,
@@ -551,15 +774,27 @@ class SafeMultiPlatformUploader:
                         
                         if any(p in posted_platforms for p in platforms):
                             overlap = [p for p in platforms if p in posted_platforms]
-                            return {
-                                'valid': False,
-                                'message': f"🚫 Video already posted to {', '.join(overlap)} for {username}. Preventing duplicate upload."
-                            }
+                            allowed_platforms = [p for p in platforms if p not in posted_platforms]
+                            
+                            if allowed_platforms:
+                                return {
+                                    'valid': True,
+                                    'message': f'Skipping already-posted platforms: {", ".join(overlap)}. Allowing: {", ".join(allowed_platforms)}',
+                                    'allowed_platforms': allowed_platforms,
+                                    'skipped_platforms': overlap
+                                }
+                            else:
+                                return {
+                                    'valid': False,
+                                    'message': f"🚫 Video already posted to all requested platforms for {username}. Preventing duplicate upload.",
+                                    'allowed_platforms': [],
+                                    'skipped_platforms': overlap
+                                }
                     
             except SQLAlchemyError as e:
                 self.logger.error(f"Error validating file assignment: {e}")
         
-        return {'valid': True, 'message': f'File assignment valid for {username}'}
+        return {'valid': True, 'message': f'File assignment valid for {username}', 'allowed_platforms': platforms}
     
     def upload_video(
         self,
@@ -568,11 +803,18 @@ class SafeMultiPlatformUploader:
         username: str = 'aifunnymeme',
         platforms: List[str] = None,
         drive_file_id: str = None,
+        scheduled_post_id: str = None,
         _accumulated_skipped: List[str] = None
     ) -> Dict:
         """Upload video to multiple platforms with safety checks, auto-retry, and platform fallback
         
         Args:
+            video_path: Path to video file
+            captions: Dict of platform-specific captions
+            username: Account username
+            platforms: List of platforms to upload to
+            drive_file_id: Google Drive file ID
+            scheduled_post_id: UUID of scheduled post (for tracking upload date)
             _accumulated_skipped: Internal parameter to track skipped platforms across retries
         """
         try:
@@ -597,6 +839,11 @@ class SafeMultiPlatformUploader:
                     self.logger.warning(f"Removed unconfigured platforms for {username}: {removed}")
                     self.logger.info(f"Using account platforms: {platforms}")
             
+            if _accumulated_skipped is None:
+                _accumulated_skipped = []
+            
+            skip_reasons = {}
+            
             if drive_file_id:
                 validation = self.validate_file_assignment(drive_file_id, username, platforms)
                 if not validation['valid']:
@@ -606,10 +853,17 @@ class SafeMultiPlatformUploader:
                         'error': f"Assignment validation failed: {validation['message']}",
                         'duplicate_prevented': True
                     }
-                self.logger.info(f"File assignment validated: {validation['message']}")
-            
-            if _accumulated_skipped is None:
-                _accumulated_skipped = []
+                
+                if 'allowed_platforms' in validation and validation['allowed_platforms'] != platforms:
+                    self.logger.info(f"File assignment validated with platform filtering: {validation['message']}")
+                    platforms = validation['allowed_platforms']
+                    if 'skipped_platforms' in validation:
+                        for skipped in validation['skipped_platforms']:
+                            skip_reasons[skipped] = "Already successfully uploaded"
+                            if skipped not in _accumulated_skipped:
+                                _accumulated_skipped.append(skipped)
+                else:
+                    self.logger.info(f"File assignment validated: {validation['message']}")
             
             allowed_platforms = []
             newly_skipped = []
@@ -623,7 +877,6 @@ class SafeMultiPlatformUploader:
                         newly_skipped.append(platform)
             
             skipped_platforms = _accumulated_skipped + newly_skipped
-            skip_reasons = {}  # Track why each platform was skipped
             
             # Record reasons for skipped platforms (daily limits)
             for platform in newly_skipped:
@@ -779,6 +1032,7 @@ class SafeMultiPlatformUploader:
                                 username=username,
                                 platforms=allowed_platforms,
                                 drive_file_id=drive_file_id,
+                                scheduled_post_id=scheduled_post_id,
                                 _accumulated_skipped=skipped_platforms
                             )
                         else:
@@ -843,7 +1097,18 @@ class SafeMultiPlatformUploader:
                     'platform_urls': platform_urls
                 }
             
-            self._record_post(allowed_platforms, video_path, result, username, drive_file_id)
+            platform_tracking = self._record_post(
+                allowed_platforms, 
+                video_path, 
+                result, 
+                username, 
+                drive_file_id,
+                scheduled_post_id
+            )
+            
+            result['platform_results'] = platform_tracking.get('platform_results', {})
+            result['successful_platforms'] = platform_tracking.get('successful_platforms', [])
+            result['failed_platforms'] = platform_tracking.get('failed_platforms', [])
             
             if transcoded_video_path and os.path.exists(transcoded_video_path):
                 try:
