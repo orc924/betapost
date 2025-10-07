@@ -811,6 +811,21 @@ class SafeMultiPlatformUploader:
                     self.logger.warning(f"Removed unconfigured platforms for {username}: {removed}")
                     self.logger.info(f"Using account platforms: {platforms}")
             
+            # SMART DETECTION: Check Upload-Post API for actually connected platforms
+            connected_platforms = self.get_connected_platforms(username)
+            if connected_platforms:
+                original_platforms = platforms.copy()
+                platforms = [p for p in platforms if p in connected_platforms]
+                
+                if set(original_platforms) != set(platforms):
+                    removed = set(original_platforms) - set(platforms)
+                    self.logger.warning(f"⚠️ Upload-Post Detection: {username} has {removed} in bot config but NOT connected in Upload-Post!")
+                    self.logger.info(f"✅ Auto-filtered to connected platforms only: {platforms}")
+                    
+                    # Store skip reasons for removed platforms
+                    for platform in removed:
+                        skip_reasons[platform] = f"Platform not connected in Upload-Post (auto-detected)"
+            
             if _accumulated_skipped is None:
                 _accumulated_skipped = []
             
