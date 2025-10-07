@@ -38,7 +38,7 @@ The system supports file-based (`config.json`) and environment-based (`config_re
 
 ### Error Handling & Resilience
 
-The system includes retry logic with exponential backoff for Google Drive and Upload-Post API calls. It's designed for graceful degradation, allowing operations to continue despite individual platform upload or video processing failures. Per-platform tracking includes a smart retry system for failed platforms. Cross-account collision prevention ensures a minimum 5-minute gap between posts from different accounts.
+The system includes retry logic with exponential backoff for Google Drive and Upload-Post API calls. It's designed for graceful degradation, allowing operations to continue despite individual platform upload or video processing failures. Per-platform tracking includes a smart retry system with Upload-Post API verification before retrying (prevents wasting retries on disconnected platforms). Duplicate detection prevents scheduling the same video twice. Cross-account collision prevention ensures a minimum 5-minute gap between posts from different accounts.
 
 ### Security Considerations
 

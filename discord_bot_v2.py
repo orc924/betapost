@@ -21,8 +21,8 @@ from safe_uploader import SafeMultiPlatformUploader
 from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
 from retry_manager import RetryManager
-from database import SessionLocal, ScheduledPost, Account
-from sqlalchemy import text
+from database import SessionLocal, ScheduledPost, Account, PlatformUploadAttempt
+from sqlalchemy import text, and_
 
 
 class ScheduleView(View):
@@ -1604,6 +1604,59 @@ class AutoRepostBotV2(commands.Bot):
                     account_id = retry_entry['account_id']
                     scheduled_post_id = retry_entry.get('scheduled_post_id')
                     attempt_number = retry_entry.get('attempt_number', 1)
+                    
+                    # SMART PLATFORM CHECK: Verify platform is connected before retrying
+                    loop = asyncio.get_event_loop()
+                    connected_platforms = await loop.run_in_executor(
+                        self.executor,
+                        self.uploader.get_connected_platforms,
+                        username
+                    )
+                    
+                    # Only proceed if platform is in connected list
+                    # If API fails (returns []) or platform not connected, skip retry
+                    if connected_platforms is not None and platform not in connected_platforms:
+                        self.logger.warning(
+                            f"⚠️ Skipping retry for {platform} on {username} - NOT connected in Upload-Post! "
+                            f"Connected platforms: {connected_platforms}"
+                        )
+                        
+                        # Mark this retry as permanently failed (give up)
+                        db = SessionLocal()
+                        try:
+                            # Find the latest attempt for this platform
+                            latest_attempt = db.query(PlatformUploadAttempt).filter(
+                                and_(
+                                    PlatformUploadAttempt.account_id == account_id,
+                                    PlatformUploadAttempt.drive_file_id == file_id,
+                                    PlatformUploadAttempt.platform == platform
+                                )
+                            ).order_by(PlatformUploadAttempt.timestamp.desc()).first()
+                            
+                            if latest_attempt and latest_attempt.attempt_number < 5:
+                                # Set to max attempts to prevent future retries
+                                latest_attempt.attempt_number = 5
+                                latest_attempt.error_message = f"Platform not connected in Upload-Post (auto-detected)"
+                                db.commit()
+                                self.logger.info(f"✅ Marked {platform} as permanently failed for {username} (not connected)")
+                        except Exception as e:
+                            self.logger.error(f"Error marking retry as failed: {e}")
+                            db.rollback()
+                        finally:
+                            db.close()
+                        
+                        if self.notification_channel:
+                            platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                            platform_emoji = platform_emojis.get(platform, '📱')
+                            await self.notification_channel.send(
+                                f"⚠️ **Skipping Retry**\n"
+                                f"📹 Filename: {filename}\n"
+                                f"👤 Account: {username}\n"
+                                f"🎯 Platform: {platform_emoji} {platform.title()}\n"
+                                f"❌ **Not connected in Upload-Post**\n"
+                                f"💡 Connect at Upload-Post.com or it will keep failing"
+                            )
+                        continue
                     
                     self.logger.info(f"🔄 Retrying platform {platform} for {filename} (attempt {attempt_number + 1}/5)")
                     

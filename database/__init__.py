@@ -1,5 +1,5 @@
 from database.db import Base, SessionLocal, engine
-from database.models import Account, ScheduledPost, PostingHistory, RollingMetric
+from database.models import Account, ScheduledPost, PostingHistory, RollingMetric, PlatformUploadAttempt
 
 __all__ = [
     "Base",
@@ -8,5 +8,6 @@ __all__ = [
     "Account",
     "ScheduledPost",
     "PostingHistory",
-    "RollingMetric"
+    "RollingMetric",
+    "PlatformUploadAttempt"
 ]
