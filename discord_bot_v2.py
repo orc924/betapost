@@ -980,6 +980,107 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"Rename error: {e}")
                 await interaction.followup.send(f"❌ Error renaming account: {str(e)}")
         
+        @self.tree.command(name="diagnostics", description="Test all API keys and connections")
+        async def diagnostics(interaction: discord.Interaction):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            embed = discord.Embed(
+                title="🔍 System Diagnostics",
+                description="Testing all API connections and keys...",
+                color=discord.Color.blue()
+            )
+            
+            results = []
+            
+            # 1. Test Database
+            try:
+                with db.get_connection() as conn:
+                    result = conn.execute(text("SELECT COUNT(*) FROM accounts"))
+                    count = result.scalar()
+                    results.append(("✅", "Database", f"Connected ({count} accounts)"))
+            except Exception as e:
+                results.append(("❌", "Database", f"Error: {str(e)[:50]}"))
+            
+            # 2. Test Google Drive API
+            try:
+                test_result = self.drive_monitor.service.about().get(fields="user").execute()
+                email = test_result.get('user', {}).get('emailAddress', 'Unknown')
+                results.append(("✅", "Google Drive API", f"Connected as {email}"))
+            except Exception as e:
+                results.append(("❌", "Google Drive API", f"Error: {str(e)[:50]}"))
+            
+            # 3. Test OpenAI API
+            try:
+                import openai
+                from openai import OpenAI
+                client = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
+                # List models to test connection
+                models = client.models.list()
+                results.append(("✅", "OpenAI API", "Connected (Key valid)"))
+            except Exception as e:
+                results.append(("❌", "OpenAI API", f"Error: {str(e)[:50]}"))
+            
+            # 4. Test Upload-Post API
+            try:
+                api_key = os.getenv('UPLOAD_POST_API_KEY')
+                if not api_key:
+                    results.append(("❌", "Upload-Post API", "API key not found"))
+                else:
+                    # Test by checking API key format (starts with expected prefix)
+                    response = requests.get(
+                        'https://upload-post.com/api/v1/accounts',
+                        headers={'Authorization': f'Bearer {api_key}'},
+                        timeout=10
+                    )
+                    if response.status_code == 200:
+                        accounts = response.json()
+                        results.append(("✅", "Upload-Post API", f"Connected ({len(accounts)} accounts)"))
+                    else:
+                        results.append(("⚠️", "Upload-Post API", f"Status: {response.status_code}"))
+            except Exception as e:
+                results.append(("❌", "Upload-Post API", f"Error: {str(e)[:50]}"))
+            
+            # 5. Discord Bot (already proven by this command working)
+            results.append(("✅", "Discord Bot", f"Connected as {self.user.name}"))
+            
+            # 6. Test Environment Variables
+            required_secrets = ['DISCORD_BOT_TOKEN', 'GOOGLE_CREDENTIALS_JSON', 'OPENAI_API_KEY', 'UPLOAD_POST_API_KEY', 'DATABASE_URL']
+            missing = [s for s in required_secrets if not os.getenv(s)]
+            if missing:
+                results.append(("❌", "Environment Secrets", f"Missing: {', '.join(missing)}"))
+            else:
+                results.append(("✅", "Environment Secrets", f"All {len(required_secrets)} secrets present"))
+            
+            # Build embed
+            embed.description = "Diagnostic Results:"
+            for emoji, service, status in results:
+                embed.add_field(
+                    name=f"{emoji} {service}",
+                    value=status,
+                    inline=False
+                )
+            
+            # Overall status
+            failed = [r for r in results if r[0] == "❌"]
+            warnings = [r for r in results if r[0] == "⚠️"]
+            
+            if failed:
+                embed.color = discord.Color.red()
+                embed.set_footer(text=f"❌ {len(failed)} service(s) failed")
+            elif warnings:
+                embed.color = discord.Color.orange()
+                embed.set_footer(text=f"⚠️ {len(warnings)} warning(s)")
+            else:
+                embed.color = discord.Color.green()
+                embed.set_footer(text="✅ All systems operational")
+            
+            await interaction.followup.send(embed=embed)
+            self.logger.info(f"Diagnostics run - {len(failed)} failed, {len(warnings)} warnings")
+        
         @self.tree.command(name="scheduled", description="View scheduled posts")
         @app_commands.describe(username="Account username (leave empty for all)")
         @app_commands.autocomplete(username=self.username_autocomplete)
