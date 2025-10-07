@@ -1139,6 +1139,69 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.followup.send(embed=embed)
         
+        @self.tree.command(name="sync_platforms", description="Auto-detect and sync connected platforms from Upload-Post")
+        @app_commands.describe(username="Account to sync (leave empty for all accounts)")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def sync_platforms(interaction: discord.Interaction, username: Optional[str] = None):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            loop = asyncio.get_event_loop()
+            
+            if username:
+                # Sync single account
+                connected = await loop.run_in_executor(
+                    self.executor,
+                    self.uploader.get_connected_platforms,
+                    username
+                )
+                
+                if connected:
+                    self.account_manager.update_account(username, {'platforms': connected})
+                    
+                    platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                    platform_list = ' '.join([platform_emojis.get(p, '📱') for p in connected])
+                    
+                    embed = discord.Embed(
+                        title=f"✅ Synced Platforms for {username}",
+                        description=f"Auto-detected from Upload-Post API",
+                        color=discord.Color.green()
+                    )
+                    embed.add_field(name="Connected Platforms", value=f"{platform_list}\n{', '.join(connected)}", inline=False)
+                    await interaction.followup.send(embed=embed)
+                else:
+                    await interaction.followup.send(f"❌ Could not detect platforms for **{username}**. Check Upload-Post connection.")
+            else:
+                # Sync all accounts
+                accounts = self.account_manager.list_accounts()
+                results = []
+                
+                for acc in accounts:
+                    connected = await loop.run_in_executor(
+                        self.executor,
+                        self.uploader.get_connected_platforms,
+                        acc
+                    )
+                    
+                    if connected:
+                        self.account_manager.update_account(acc, {'platforms': connected})
+                        results.append(f"**{acc}**: {', '.join(connected)}")
+                    else:
+                        results.append(f"**{acc}**: ❌ No platforms detected")
+                
+                embed = discord.Embed(
+                    title="✅ Platform Sync Complete",
+                    description="Auto-detected all platforms from Upload-Post API",
+                    color=discord.Color.green()
+                )
+                embed.add_field(name="Synced Accounts", value='\n'.join(results), inline=False)
+                embed.add_field(name="Note", value="All accounts now use their actually connected platforms", inline=False)
+                
+                await interaction.followup.send(embed=embed)
+        
         await self.tree.sync()
         self.logger.info("Slash commands synced with Discord")
     
@@ -1245,10 +1308,6 @@ class AutoRepostBotV2(commands.Bot):
                         self.scheduling_queue.mark_as_posted(post_id)
                         self.account_manager.record_post(username, result['platforms'])
                         
-                        self.logger.info(f"POST SUCCESS - About to send notification. Channel exists: {self.notification_channel is not None}")
-                        self.logger.info(f"Result contains: {result.keys()}")
-                        self.logger.info(f"Platform URLs: {result.get('platform_urls', {})}")
-                        
                         if self.notification_channel:
                             platforms_str = ', '.join(result['platforms'])
                             await self.notification_channel.send(
@@ -1256,22 +1315,18 @@ class AutoRepostBotV2(commands.Bot):
                                 f"Account: {username}\n"
                                 f"Platforms: {platforms_str}"
                             )
-                            self.logger.info("Sent main success notification")
                             
                             # Check for platform URLs (returned from status check)
                             platform_urls = result.get('platform_urls', {})
-                            self.logger.info(f"Checking platform_urls: {platform_urls}")
                             if platform_urls:
                                 for platform, platform_data in platform_urls.items():
                                     if isinstance(platform_data, dict):
                                         video_url = platform_data.get('url')
                                         if video_url:
                                             await self.notification_channel.send(f"🔗 {platform.capitalize()}: {video_url}")
-                                            self.logger.info(f"Sent URL for {platform}: {video_url}")
                             
                             # Fallback: check old response format
                             elif result.get('response'):
-                                self.logger.info("Trying fallback response format")
                                 api_response = result.get('response', {})
                                 if isinstance(api_response, dict) and 'results' in api_response:
                                     for platform in result['platforms']:
@@ -1279,8 +1334,6 @@ class AutoRepostBotV2(commands.Bot):
                                         video_url = platform_result.get('url')
                                         if video_url:
                                             await self.notification_channel.send(f"🔗 {platform.capitalize()}: {video_url}")
-                        else:
-                            self.logger.warning("Notification channel is None, cannot send notifications!")
                         
                         file_info = self.drive_monitor.get_file_info(file_id)
                         if file_info:

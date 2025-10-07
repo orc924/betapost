@@ -29,6 +29,49 @@ class SafeMultiPlatformUploader:
         self.logger = logging.getLogger('SafeMultiPlatformUploader')
         self.account_manager = AccountManager()
     
+    def get_connected_platforms(self, username: str) -> List[str]:
+        """Query Upload-Post API to get actually connected platforms for an account
+        
+        Args:
+            username: Account username to check
+            
+        Returns:
+            List of connected platform names (e.g., ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
+        """
+        try:
+            url = f"{self.base_url}/api/profiles"
+            headers = {'Authorization': f'Apikey {self.api_key}'}
+            
+            response = requests.get(url, headers=headers, timeout=30)
+            
+            if response.status_code == 200:
+                profiles = response.json()
+                
+                # Find the profile matching this username
+                for profile in profiles:
+                    if profile.get('username') == username:
+                        # Get connected platforms from the profile
+                        connected = []
+                        platforms_data = profile.get('platforms', {})
+                        
+                        # Check each platform
+                        for platform in ['tiktok', 'youtube', 'instagram', 'x', 'threads']:
+                            if platforms_data.get(platform, {}).get('connected'):
+                                connected.append(platform)
+                        
+                        self.logger.info(f"Found connected platforms for {username}: {connected}")
+                        return connected
+                
+                self.logger.warning(f"Account {username} not found in Upload-Post profiles")
+                return []
+            else:
+                self.logger.error(f"Failed to get profiles: {response.status_code}")
+                return []
+                
+        except Exception as e:
+            self.logger.error(f"Error getting connected platforms for {username}: {e}")
+            return []
+    
     def _get_posting_history(self) -> Dict:
         """Get posting history from database"""
         try:
