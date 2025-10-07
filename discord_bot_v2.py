@@ -1190,6 +1190,11 @@ class AutoRepostBotV2(commands.Bot):
                     )
                     if not success:
                         self.scheduling_queue.mark_as_failed(post_id, "Download failed")
+                        if self.notification_channel:
+                            await self.notification_channel.send(
+                                f"❌ **Download failed for {username}**: {filename}\n"
+                                f"Reason: Could not download from Google Drive (file may be a Google Doc or deleted)"
+                            )
                         continue
                     
                     captions = await loop.run_in_executor(
@@ -1253,7 +1258,13 @@ class AutoRepostBotV2(commands.Bot):
                                 posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
                                 self.drive_monitor.move_file_to_folder(file_id, posted_folder_id)
                     else:
-                        self.scheduling_queue.mark_as_failed(post_id, result.get('error', 'Unknown error'))
+                        error_msg = result.get('error', 'Unknown error')
+                        self.scheduling_queue.mark_as_failed(post_id, error_msg)
+                        if self.notification_channel:
+                            await self.notification_channel.send(
+                                f"❌ **Upload failed for {username}**: {filename}\n"
+                                f"Reason: {error_msg}"
+                            )
                     
                     try:
                         os.remove(video_path)
@@ -1263,6 +1274,11 @@ class AutoRepostBotV2(commands.Bot):
                 except Exception as e:
                     self.logger.error(f"Error processing scheduled post: {e}")
                     self.scheduling_queue.mark_as_failed(post_id, str(e))
+                    if self.notification_channel:
+                        await self.notification_channel.send(
+                            f"❌ **Error processing post for {username}**: {filename}\n"
+                            f"Reason: {str(e)}"
+                        )
                 
         except Exception as e:
             self.logger.error(f"Error in scheduler loop: {e}")

@@ -677,10 +677,10 @@ class SchedulingQueue:
             return []
     
     def get_due_posts(self) -> List[Dict]:
-        """Get posts that are due to be posted now (within ±2 minute window)"""
+        """Get posts that are due to be posted now (within ±10 minute window)"""
         now_ny = datetime.now(self.ny_tz)
-        window_start = now_ny - timedelta(minutes=2)
-        window_end = now_ny + timedelta(minutes=2)
+        window_start = now_ny - timedelta(minutes=10)
+        window_end = now_ny + timedelta(minutes=10)
         
         try:
             with SessionLocal() as session:
@@ -770,13 +770,13 @@ class SchedulingQueue:
             return False
     
     def reset_stuck_processing_posts(self, timeout_minutes: int = 5) -> int:
-        """Reset posts that have been stuck in processing status for too long
+        """Mark stuck processing posts as FAILED (prevents infinite retry loop)
         
         Args:
             timeout_minutes: Number of minutes after which a processing post is considered stuck
             
         Returns:
-            Number of posts that were reset
+            Number of posts that were marked as failed
         """
         try:
             with SessionLocal() as session:
@@ -790,10 +790,10 @@ class SchedulingQueue:
                 
                 count = 0
                 for post in stuck_posts:
-                    post.status = 'pending'
+                    post.status = 'failed'
                     post.processing_started_at = None
                     count += 1
-                    self.logger.warning(f"Reset stuck processing post: {post.filename} (was processing for > {timeout_minutes} min)")
+                    self.logger.warning(f"Marked stuck post as FAILED: {post.filename} (stuck for > {timeout_minutes} min)")
                 
                 if count > 0:
                     session.commit()
