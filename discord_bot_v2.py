@@ -1195,6 +1195,27 @@ class AutoRepostBotV2(commands.Bot):
                                 f"❌ **Download failed for {username}**: {filename}\n"
                                 f"Reason: Could not download from Google Drive (file may be a Google Doc or deleted)"
                             )
+                        
+                        # Move failed file to "Failed to Post" folder
+                        file_info = await loop.run_in_executor(
+                            self.executor,
+                            self.drive_monitor.get_file_info,
+                            file_id
+                        )
+                        if file_info:
+                            parent_folder_id = file_info.get('parents', [None])[0]
+                            if parent_folder_id:
+                                failed_folder_id = await loop.run_in_executor(
+                                    self.executor,
+                                    self.drive_monitor.get_or_create_failed_folder,
+                                    parent_folder_id
+                                )
+                                await loop.run_in_executor(
+                                    self.executor,
+                                    self.drive_monitor.move_file_to_folder,
+                                    file_id,
+                                    failed_folder_id
+                                )
                         continue
                     
                     captions = await loop.run_in_executor(
@@ -1265,6 +1286,27 @@ class AutoRepostBotV2(commands.Bot):
                                 f"❌ **Upload failed for {username}**: {filename}\n"
                                 f"Reason: {error_msg}"
                             )
+                        
+                        # Move failed file to "Failed to Post" folder
+                        file_info = await loop.run_in_executor(
+                            self.executor,
+                            self.drive_monitor.get_file_info,
+                            file_id
+                        )
+                        if file_info:
+                            parent_folder_id = file_info.get('parents', [None])[0]
+                            if parent_folder_id:
+                                failed_folder_id = await loop.run_in_executor(
+                                    self.executor,
+                                    self.drive_monitor.get_or_create_failed_folder,
+                                    parent_folder_id
+                                )
+                                await loop.run_in_executor(
+                                    self.executor,
+                                    self.drive_monitor.move_file_to_folder,
+                                    file_id,
+                                    failed_folder_id
+                                )
                     
                     try:
                         os.remove(video_path)

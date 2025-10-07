@@ -174,6 +174,17 @@ class GoogleDriveMonitor:
             posted_folder_id = self.create_folder('Posted', parent_folder_id)
         return posted_folder_id
     
+    def get_or_create_failed_folder(self, parent_folder_id: str) -> str:
+        """Get or create 'Failed to Post' folder in parent folder
+        
+        Returns:
+            Failed folder ID
+        """
+        failed_folder_id = self.find_folder_by_name('Failed to Post', parent_folder_id)
+        if not failed_folder_id:
+            failed_folder_id = self.create_folder('Failed to Post', parent_folder_id)
+        return failed_folder_id
+    
     def move_file_to_folder(self, file_id: str, destination_folder_id: str) -> bool:
         """Move a file to a different folder
         
@@ -277,8 +288,8 @@ class GoogleDriveMonitor:
                 ).execute()
                 subfolders = subfolder_results.get('files', [])
                 
-                # Filter out "Posted" folders to avoid re-scanning posted videos
-                subfolders = [f for f in subfolders if f['name'].lower() != 'posted']
+                # Filter out "Posted" and "Failed to Post" folders to avoid re-scanning
+                subfolders = [f for f in subfolders if f['name'].lower() not in ['posted', 'failed to post']]
                 
                 if subfolders:
                     self.logger.info(f"🔍 Found {len(subfolders)} subfolders, scanning recursively...")
