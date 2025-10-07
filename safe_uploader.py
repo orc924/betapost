@@ -763,34 +763,6 @@ class SafeMultiPlatformUploader:
                                     'skipped_platforms': overlap
                                 }
                     
-                    history_entries = session.query(PostingHistory).filter(
-                        PostingHistory.drive_file_id == drive_file_id,
-                        PostingHistory.account_id == account.id,
-                        PostingHistory.success == True
-                    ).all()
-                    
-                    for entry in history_entries:
-                        posted_platforms = entry.platforms or []
-                        
-                        if any(p in posted_platforms for p in platforms):
-                            overlap = [p for p in platforms if p in posted_platforms]
-                            allowed_platforms = [p for p in platforms if p not in posted_platforms]
-                            
-                            if allowed_platforms:
-                                return {
-                                    'valid': True,
-                                    'message': f'Skipping already-posted platforms: {", ".join(overlap)}. Allowing: {", ".join(allowed_platforms)}',
-                                    'allowed_platforms': allowed_platforms,
-                                    'skipped_platforms': overlap
-                                }
-                            else:
-                                return {
-                                    'valid': False,
-                                    'message': f"🚫 Video already posted to all requested platforms for {username}. Preventing duplicate upload.",
-                                    'allowed_platforms': [],
-                                    'skipped_platforms': overlap
-                                }
-                    
             except SQLAlchemyError as e:
                 self.logger.error(f"Error validating file assignment: {e}")
         
@@ -1138,36 +1110,37 @@ class SafeMultiPlatformUploader:
             
             # Log platform attempts as failed so retry system can pick them up
             try:
-                account = self.account_manager.get_account(username)
-                if account and 'platforms' in locals() and platforms:
-                    # Create a failed result for all platforms being attempted
-                    error_message = f"API timeout: {str(e)}"
-                    failed_result = {
-                        'success': False,
-                        'response': {
-                            'results': {}
-                        }
-                    }
-                    
-                    # Mark each platform as failed with the timeout error
-                    for platform in platforms:
-                        failed_result['response']['results'][platform] = {
-                            'platform': platform,
+                with SessionLocal() as session:
+                    account = session.query(Account).filter(Account.username == username).first()
+                    if account and 'platforms' in locals() and platforms:
+                        # Create a failed result for all platforms being attempted
+                        error_message = f"API timeout: {str(e)}"
+                        failed_result = {
                             'success': False,
-                            'error': error_message,
-                            'error_message': error_message
+                            'response': {
+                                'results': {}
+                            }
                         }
-                    
-                    # Log the failed attempts so retry system can pick them up
-                    self._log_platform_attempt(
-                        account_id=str(account['id']),
-                        platforms=platforms,
-                        video_path=video_path,
-                        result=failed_result,
-                        drive_file_id=drive_file_id,
-                        scheduled_post_id=scheduled_post_id
-                    )
-                    self.logger.info(f"Logged {len(platforms)} platform failures for retry: {platforms}")
+                        
+                        # Mark each platform as failed with the timeout error
+                        for platform in platforms:
+                            failed_result['response']['results'][platform] = {
+                                'platform': platform,
+                                'success': False,
+                                'error': error_message,
+                                'error_message': error_message
+                            }
+                        
+                        # Log the failed attempts so retry system can pick them up
+                        self._log_platform_attempt(
+                            account_id=str(account.id),
+                            platforms=platforms,
+                            video_path=video_path,
+                            result=failed_result,
+                            drive_file_id=drive_file_id,
+                            scheduled_post_id=scheduled_post_id
+                        )
+                        self.logger.info(f"Logged {len(platforms)} platform failures for retry: {platforms}")
             except Exception as log_error:
                 self.logger.error(f"Failed to log platform attempts after API error: {log_error}")
             
