@@ -55,6 +55,44 @@ class SchedulingQueue:
         """No-op: Database saves are handled per operation with transactions"""
         pass
     
+    def check_duplicate(self, username: str, drive_file_id: str) -> Optional[Dict]:
+        """Check if a video is already scheduled for this user
+        
+        Args:
+            username: Account username
+            drive_file_id: Google Drive file ID
+            
+        Returns:
+            Dict with scheduled_at if duplicate found, None otherwise
+        """
+        try:
+            with SessionLocal() as session:
+                # Find the account
+                account = session.query(Account).filter(Account.username == username).first()
+                if not account:
+                    return None
+                
+                # Check for existing scheduled or pending posts with this file ID
+                existing = session.query(ScheduledPost).filter(
+                    ScheduledPost.account_id == account.id,
+                    ScheduledPost.drive_file_id == drive_file_id,
+                    ScheduledPost.status.in_(['pending', 'processing'])
+                ).first()
+                
+                if existing:
+                    scheduled_time = existing.scheduled_at
+                    # Format time in Bangkok timezone for display
+                    bangkok_time = scheduled_time.astimezone(self.display_tz)
+                    return {
+                        'scheduled_at': bangkok_time.strftime('%Y-%m-%d %I:%M %p Bangkok'),
+                        'id': str(existing.id)
+                    }
+                
+                return None
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error checking duplicate: {e}")
+            return None
+    
     def _generate_schedule_times_from_start(self, num_posts: int, start_time: datetime) -> List[datetime]:
         """Generate randomized schedule times starting from a specific time
         

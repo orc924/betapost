@@ -387,8 +387,32 @@ class AutoRepostBotV2(commands.Bot):
                 await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
                 return
             
+            # SMART PLATFORM CHECK: Query Upload-Post API for actually connected platforms
+            loop = asyncio.get_event_loop()
+            connected_platforms = await loop.run_in_executor(
+                self.executor,
+                self.uploader.get_connected_platforms,
+                username
+            )
+            
             # Determine target platforms
             account_platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
+            
+            # Filter to only connected platforms if we got a response from API
+            if connected_platforms:
+                original_platforms = account_platforms.copy()
+                account_platforms = [p for p in account_platforms if p in connected_platforms]
+                
+                removed = set(original_platforms) - set(account_platforms)
+                if removed:
+                    self.logger.warning(f"⚠️ Upload-Post Detection: {username} has {removed} in bot config but NOT connected in Upload-Post!")
+                    await interaction.followup.send(
+                        f"⚠️ **Platform Connection Warning**\n\n"
+                        f"The following platforms are in your bot config but **not connected** in Upload-Post:\n"
+                        f"❌ {', '.join(removed)}\n\n"
+                        f"✅ Will schedule to connected platforms only: {', '.join(account_platforms)}\n\n"
+                        f"💡 Connect missing platforms at Upload-Post.com or update bot config with `/set_kpi`"
+                    )
             if platforms == 'all':
                 target_platforms = account_platforms
             else:
@@ -442,6 +466,27 @@ class AutoRepostBotV2(commands.Bot):
                 
                 file_ids = [v['id'] for v in videos]
                 filenames = [v['name'] for v in videos]
+                
+                # DUPLICATE DETECTION: Check if any videos are already scheduled
+                duplicates = []
+                for file_id, filename in zip(file_ids, filenames):
+                    existing = self.scheduling_queue.check_duplicate(username, file_id)
+                    if existing:
+                        duplicates.append((filename, existing))
+                
+                if duplicates:
+                    duplicate_msg = "\n".join([
+                        f"• **{fname}** - Already scheduled for {existing['scheduled_at']}"
+                        for fname, existing in duplicates
+                    ])
+                    await interaction.followup.send(
+                        f"⚠️ **Duplicate Videos Detected**\n\n"
+                        f"The following videos are already scheduled for **{username}**:\n\n"
+                        f"{duplicate_msg}\n\n"
+                        f"Use `/scheduled {username}` to view the current queue.\n"
+                        f"💡 To reschedule, delete the existing scheduled post first."
+                    )
+                    return
                 
                 # Get minimum remaining across all platforms for scheduling
                 # CRITICAL: Must count BOTH posted AND already-scheduled posts
