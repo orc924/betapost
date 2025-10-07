@@ -255,20 +255,20 @@ class GoogleDriveMonitor:
         return None
     
     def get_videos_from_folder(self, folder_id: str, recursive: bool = True) -> List[Dict]:
-        """Get all video files from a folder (and optionally subfolders)
+        """Get all media files (videos and images) from a folder (and optionally subfolders)
         
         Args:
             folder_id: Google Drive folder ID
             recursive: If True, scans all subfolders recursively (default: True)
         
         Returns:
-            List of video file metadata
+            List of media file metadata (videos and images only)
         """
         all_videos = []
         
         try:
-            # Get videos in current folder - CRITICAL: Only actual video files by mimetype
-            query = f"'{folder_id}' in parents and mimeType contains 'video/' and not mimeType contains 'google-apps' and trashed=false"
+            # Get ONLY videos and images - Block ALL other file types (Google Docs, PDFs, etc.)
+            query = f"'{folder_id}' in parents and (mimeType contains 'video/' or mimeType contains 'image/') and not mimeType contains 'google-apps' and trashed=false"
             results = self.service.files().list(
                 q=query,
                 pageSize=100,
@@ -276,7 +276,21 @@ class GoogleDriveMonitor:
                 orderBy="createdTime desc"
             ).execute()
             videos = results.get('files', [])
-            all_videos.extend(videos)
+            
+            # Double-check: Filter by extension as second line of defense
+            allowed_extensions = {
+                # Video formats
+                '.mp4', '.mov', '.avi', '.mkv', '.webm', '.flv', '.wmv', '.m4v', '.3gp',
+                # Image formats
+                '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.heif'
+            }
+            
+            for file in videos:
+                filename = file.get('name', '').lower()
+                if any(filename.endswith(ext) for ext in allowed_extensions):
+                    all_videos.append(file)
+                else:
+                    self.logger.warning(f"Skipping non-media file: {file.get('name')} (MIME: {file.get('mimeType')})")
             
             # If recursive, scan subfolders
             if recursive:
