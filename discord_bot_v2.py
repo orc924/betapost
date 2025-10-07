@@ -250,26 +250,31 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - instant hardcoded list"""
-        usernames = [
-            "aifunnymeme",
-            "kreatorflow", 
-            "aibrainrottings",
-            "aimemejunkiee",
-            "Vivi",
-            "Melanie",
-            "aimoneyinfluence"
-        ]
-        
-        if not current:
-            return [app_commands.Choice(name=u, value=u) for u in usernames]
-        
-        current_lower = current.lower()
-        return [
-            app_commands.Choice(name=u, value=u)
-            for u in usernames
-            if current_lower in u.lower()
-        ][:25]
+        """Autocomplete function for username parameter - dynamically queries database"""
+        try:
+            # Query database for all accounts
+            with db.get_connection() as conn:
+                result = conn.execute(text("SELECT username FROM accounts ORDER BY username"))
+                usernames = [row[0] for row in result]
+            
+            if not current:
+                return [app_commands.Choice(name=u, value=u) for u in usernames[:25]]
+            
+            current_lower = current.lower()
+            filtered = [
+                app_commands.Choice(name=u, value=u)
+                for u in usernames
+                if current_lower in u.lower()
+            ][:25]
+            return filtered
+        except Exception as e:
+            self.logger.error(f"Autocomplete error: {e}")
+            # Fallback to hardcoded list if database fails
+            fallback = ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "aimoneyinfluence", "Ecomchicks", "Katie", "Lauren", "Laureb"]
+            if not current:
+                return [app_commands.Choice(name=u, value=u) for u in fallback[:25]]
+            current_lower = current.lower()
+            return [app_commands.Choice(name=u, value=u) for u in fallback if current_lower in u.lower()][:25]
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter - hardcoded, instant"""
@@ -905,6 +910,75 @@ class AutoRepostBotV2(commands.Bot):
                 color=discord.Color.green()
             )
             await interaction.response.send_message(embed=embed)
+        
+        @self.tree.command(name="renameaccount", description="Rename an account (fixes typos)")
+        @app_commands.describe(
+            old_username="Current account username (typo)",
+            new_username="New account username (correct)"
+        )
+        @app_commands.autocomplete(old_username=self.username_autocomplete)
+        async def renameaccount(interaction: discord.Interaction, old_username: str, new_username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            # Check if old account exists
+            old_account = self.account_manager.get_account(old_username)
+            if not old_account:
+                await interaction.followup.send(f"❌ Account **{old_username}** not found!")
+                return
+            
+            # Check if new username already exists
+            existing_account = self.account_manager.get_account(new_username)
+            if existing_account:
+                await interaction.followup.send(f"❌ Account **{new_username}** already exists! Please choose a different name.")
+                return
+            
+            # Rename in database
+            try:
+                with db.get_connection() as conn:
+                    # Update accounts table
+                    conn.execute(
+                        text("UPDATE accounts SET username = :new_username WHERE username = :old_username"),
+                        {"new_username": new_username, "old_username": old_username}
+                    )
+                    
+                    # Update scheduled_posts table
+                    conn.execute(
+                        text("UPDATE scheduled_posts SET username = :new_username WHERE username = :old_username"),
+                        {"new_username": new_username, "old_username": old_username}
+                    )
+                    
+                    # Update posting_history table
+                    conn.execute(
+                        text("UPDATE posting_history SET username = :new_username WHERE username = :old_username"),
+                        {"new_username": new_username, "old_username": old_username}
+                    )
+                    
+                    # Update rolling_metrics table
+                    conn.execute(
+                        text("UPDATE rolling_metrics SET username = :new_username WHERE username = :old_username"),
+                        {"new_username": new_username, "old_username": old_username}
+                    )
+                    
+                    conn.commit()
+                
+                # Reload account manager cache
+                self.account_manager._load_accounts()
+                
+                embed = discord.Embed(
+                    title="✅ Account Renamed",
+                    description=f"**{old_username}** → **{new_username}**\n\nAll scheduled posts and history updated!",
+                    color=discord.Color.green()
+                )
+                await interaction.followup.send(embed=embed)
+                self.logger.info(f"Account renamed: {old_username} → {new_username}")
+            
+            except Exception as e:
+                self.logger.error(f"Rename error: {e}")
+                await interaction.followup.send(f"❌ Error renaming account: {str(e)}")
         
         @self.tree.command(name="scheduled", description="View scheduled posts")
         @app_commands.describe(username="Account username (leave empty for all)")
