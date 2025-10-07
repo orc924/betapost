@@ -1177,19 +1177,7 @@ class AutoRepostBotV2(commands.Bot):
                     downloads_dir = self.config['storage']['downloads_dir']
                     video_path = os.path.join(downloads_dir, filename)
                     
-                    if self.notification_channel:
-                        # Format time in Bangkok timezone
-                        if scheduled_at:
-                            if isinstance(scheduled_at, str):
-                                scheduled_time = datetime.fromisoformat(scheduled_at)
-                            else:
-                                scheduled_time = scheduled_at
-                            bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
-                            time_str = bangkok_time.strftime('%I:%M %p')
-                            date_str = bangkok_time.strftime('%b %d')
-                            await self.notification_channel.send(f"🕐 Posting scheduled video for **{username}**: {filename} (scheduled for {time_str} BKK on {date_str})")
-                        else:
-                            await self.notification_channel.send(f"🕐 Posting scheduled video for **{username}**: {filename}")
+                    # REMOVED: Don't announce until upload succeeds (prevents false "Posting..." spam)
                     
                     # Run blocking operations in thread executor to avoid blocking Discord event loop
                     loop = asyncio.get_event_loop()
