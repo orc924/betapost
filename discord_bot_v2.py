@@ -1245,6 +1245,10 @@ class AutoRepostBotV2(commands.Bot):
                         self.scheduling_queue.mark_as_posted(post_id)
                         self.account_manager.record_post(username, result['platforms'])
                         
+                        self.logger.info(f"POST SUCCESS - About to send notification. Channel exists: {self.notification_channel is not None}")
+                        self.logger.info(f"Result contains: {result.keys()}")
+                        self.logger.info(f"Platform URLs: {result.get('platform_urls', {})}")
+                        
                         if self.notification_channel:
                             platforms_str = ', '.join(result['platforms'])
                             await self.notification_channel.send(
@@ -1252,18 +1256,22 @@ class AutoRepostBotV2(commands.Bot):
                                 f"Account: {username}\n"
                                 f"Platforms: {platforms_str}"
                             )
+                            self.logger.info("Sent main success notification")
                             
                             # Check for platform URLs (returned from status check)
                             platform_urls = result.get('platform_urls', {})
+                            self.logger.info(f"Checking platform_urls: {platform_urls}")
                             if platform_urls:
                                 for platform, platform_data in platform_urls.items():
                                     if isinstance(platform_data, dict):
                                         video_url = platform_data.get('url')
                                         if video_url:
                                             await self.notification_channel.send(f"🔗 {platform.capitalize()}: {video_url}")
+                                            self.logger.info(f"Sent URL for {platform}: {video_url}")
                             
                             # Fallback: check old response format
                             elif result.get('response'):
+                                self.logger.info("Trying fallback response format")
                                 api_response = result.get('response', {})
                                 if isinstance(api_response, dict) and 'results' in api_response:
                                     for platform in result['platforms']:
@@ -1271,6 +1279,8 @@ class AutoRepostBotV2(commands.Bot):
                                         video_url = platform_result.get('url')
                                         if video_url:
                                             await self.notification_channel.send(f"🔗 {platform.capitalize()}: {video_url}")
+                        else:
+                            self.logger.warning("Notification channel is None, cannot send notifications!")
                         
                         file_info = self.drive_monitor.get_file_info(file_id)
                         if file_info:
