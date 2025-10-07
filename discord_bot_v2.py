@@ -647,6 +647,41 @@ class AutoRepostBotV2(commands.Bot):
                 filename = video['name']
                 video_file_id = video['id']
                 
+                # Check if video is in Posted folder
+                parent_folder_id = video.get('parents', [None])[0]
+                if parent_folder_id:
+                    parent_folder_info = self.drive_monitor.get_file_info(parent_folder_id)
+                    if parent_folder_info and 'Posted' in parent_folder_info.get('name', ''):
+                        await interaction.followup.send(f"⚠️ **Video is in 'Posted' folder!**\nThis video may have been posted before. Continue anyway?")
+                
+                # Check if already posted
+                duplicate_result = self.scheduling_queue.is_file_already_scheduled_or_posted(
+                    video_file_id, username, allowed_platforms
+                )
+                
+                if duplicate_result['exists']:
+                    await interaction.followup.send(
+                        f"⚠️ **Warning:** {duplicate_result['message']}\n"
+                        f"Status: {duplicate_result.get('status', 'unknown')}\n"
+                        f"Continuing with instant post..."
+                    )
+                
+                # Create scheduled post record for tracking
+                db = SessionLocal()
+                try:
+                    scheduled_post_id = self.scheduling_queue.add_post(
+                        username=username,
+                        drive_file_id=video_file_id,
+                        filename=filename,
+                        scheduled_at=datetime.utcnow(),
+                        platforms=allowed_platforms
+                    )
+                    
+                    # Mark as processing
+                    self.scheduling_queue.mark_as_processing(scheduled_post_id)
+                finally:
+                    db.close()
+                
                 downloads_dir = self.config['storage']['downloads_dir']
                 video_path = os.path.join(downloads_dir, filename)
                 
@@ -654,40 +689,86 @@ class AutoRepostBotV2(commands.Bot):
                 success = self.drive_monitor.download_video(video_file_id, video_path)
                 
                 if not success:
+                    self.scheduling_queue.mark_as_failed(scheduled_post_id, "Download failed")
                     await interaction.followup.send("❌ Failed to download video!")
                     return
                 
                 await interaction.followup.send("🎨 Generating AI caption...")
                 captions = self.caption_generator.generate_all_platform_captions(video_path)
                 
-                selected_platforms = None
                 if platform != 'all':
-                    selected_platforms = [platform]
                     await interaction.followup.send(f"📤 Uploading to {platform.upper()}...")
                 else:
                     await interaction.followup.send("📤 Uploading to platforms...")
                 
-                result = self.uploader.upload_video(video_path, captions, username, selected_platforms)
+                # Use per-platform tracking system
+                result = self.uploader.upload_video(
+                    video_path, 
+                    captions, 
+                    username, 
+                    allowed_platforms,
+                    video_file_id,
+                    scheduled_post_id
+                )
                 
-                if result['success']:
-                    self.account_manager.record_post(username, result['platforms'])
-                    
-                    platforms_str = ', '.join(result['platforms'])
-                    await interaction.followup.send(f"✅ **Posted successfully to: {platforms_str}**")
-                    
-                    api_response = result.get('response', {})
-                    if isinstance(api_response, dict) and 'results' in api_response:
-                        for platform in result['platforms']:
-                            platform_result = api_response.get('results', {}).get(platform, {})
+                successful_platforms = result.get('successful_platforms', [])
+                failed_platforms = result.get('failed_platforms', [])
+                platform_results = result.get('platform_results', {})
+                
+                if successful_platforms:
+                    # Check if all platforms succeeded
+                    if len(successful_platforms) == len(allowed_platforms):
+                        self.scheduling_queue.mark_as_posted(scheduled_post_id)
+                        self.account_manager.record_post(username, successful_platforms)
+                        
+                        await interaction.followup.send(f"✅ **Posted successfully to ALL platforms: {', '.join(successful_platforms)}**")
+                        
+                        # Show platform URLs
+                        for platform_name in successful_platforms:
+                            platform_result = platform_results.get(platform_name, {})
                             video_url = platform_result.get('url')
                             if video_url:
-                                await interaction.followup.send(f"🔗 {platform.capitalize()}: {video_url}")
-                    
-                    parent_folder_id = video.get('parents', [None])[0]
-                    if parent_folder_id:
-                        posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
-                        self.drive_monitor.move_file_to_folder(video_file_id, posted_folder_id)
-                        await interaction.followup.send(f"📁 Moved video to 'Posted' folder")
+                                emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(platform_name, '📱')
+                                await interaction.followup.send(f"{emoji} {platform_name.capitalize()}: {video_url}")
+                        
+                        # Move to Posted folder
+                        parent_folder_id = video.get('parents', [None])[0]
+                        if parent_folder_id:
+                            posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
+                            self.drive_monitor.move_file_to_folder(video_file_id, posted_folder_id)
+                            await interaction.followup.send(f"📁 Moved video to 'Posted' folder")
+                    else:
+                        # Partial success - mark as partial and set up retries
+                        self.scheduling_queue.mark_post_partial(
+                            scheduled_post_id,
+                            successful_platforms,
+                            [{'platform': p.get('platform') if isinstance(p, dict) else p} for p in failed_platforms]
+                        )
+                        self.account_manager.record_post(username, successful_platforms)
+                        
+                        await interaction.followup.send(
+                            f"⚠️ **Partial Success**\n"
+                            f"✅ Posted to: {', '.join(successful_platforms)}\n"
+                            f"❌ Failed: {', '.join([p.get('platform') if isinstance(p, dict) else p for p in failed_platforms])}\n\n"
+                            f"🔄 Failed platforms will be retried automatically"
+                        )
+                        
+                        # Show successful URLs
+                        for platform_name in successful_platforms:
+                            platform_result = platform_results.get(platform_name, {})
+                            video_url = platform_result.get('url')
+                            if video_url:
+                                emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(platform_name, '📱')
+                                await interaction.followup.send(f"✅ {emoji} {platform_name.capitalize()}: {video_url}")
+                        
+                        # Show failed reasons
+                        for failed in failed_platforms:
+                            if isinstance(failed, dict):
+                                p_name = failed.get('platform', 'unknown')
+                                p_result = platform_results.get(p_name, {})
+                                error = p_result.get('error', 'Unknown error')
+                                emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p_name, '📱')
+                                await interaction.followup.send(f"❌ {emoji} {p_name.capitalize()}: {error}")
                     
                     status = self.account_manager.get_kpi_status(username)
                     # Show per-platform KPI summary
@@ -700,7 +781,19 @@ class AutoRepostBotV2(commands.Bot):
                             kpi_summary.append(f"{emoji}{pstatus['posts']}/{pstatus['limit']}")
                     await interaction.followup.send(f"📊 24-Hour KPI: {' | '.join(kpi_summary)}")
                 else:
-                    await interaction.followup.send(f"❌ Upload failed: {result.get('error', 'Unknown error')}")
+                    # Complete failure
+                    self.scheduling_queue.mark_as_failed(scheduled_post_id, "All platforms failed")
+                    
+                    await interaction.followup.send(f"❌ **Upload failed to all platforms**")
+                    
+                    # Show failure reasons
+                    for failed in failed_platforms:
+                        if isinstance(failed, dict):
+                            p_name = failed.get('platform', 'unknown')
+                            p_result = platform_results.get(p_name, {})
+                            error = p_result.get('error', 'Unknown error')
+                            emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p_name, '📱')
+                            await interaction.followup.send(f"❌ {emoji} {p_name.capitalize()}: {error}")
                 
                 try:
                     os.remove(video_path)
