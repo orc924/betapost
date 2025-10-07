@@ -22,6 +22,7 @@ from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
 from retry_manager import RetryManager
 from database import SessionLocal, ScheduledPost, Account
+from sqlalchemy import text
 
 
 class ScheduleView(View):
@@ -253,9 +254,12 @@ class AutoRepostBotV2(commands.Bot):
         """Autocomplete function for username parameter - dynamically queries database"""
         try:
             # Query database for all accounts
-            with db.get_connection() as conn:
-                result = conn.execute(text("SELECT username FROM accounts ORDER BY username"))
+            db = SessionLocal()
+            try:
+                result = db.execute(text("SELECT username FROM accounts ORDER BY username"))
                 usernames = [row[0] for row in result]
+            finally:
+                db.close()
             
             if not current:
                 return [app_commands.Choice(name=u, value=u) for u in usernames[:25]]
@@ -938,32 +942,35 @@ class AutoRepostBotV2(commands.Bot):
             
             # Rename in database
             try:
-                with db.get_connection() as conn:
+                db_session = SessionLocal()
+                try:
                     # Update accounts table
-                    conn.execute(
+                    db_session.execute(
                         text("UPDATE accounts SET username = :new_username WHERE username = :old_username"),
                         {"new_username": new_username, "old_username": old_username}
                     )
                     
                     # Update scheduled_posts table
-                    conn.execute(
+                    db_session.execute(
                         text("UPDATE scheduled_posts SET username = :new_username WHERE username = :old_username"),
                         {"new_username": new_username, "old_username": old_username}
                     )
                     
                     # Update posting_history table
-                    conn.execute(
+                    db_session.execute(
                         text("UPDATE posting_history SET username = :new_username WHERE username = :old_username"),
                         {"new_username": new_username, "old_username": old_username}
                     )
                     
                     # Update rolling_metrics table
-                    conn.execute(
+                    db_session.execute(
                         text("UPDATE rolling_metrics SET username = :new_username WHERE username = :old_username"),
                         {"new_username": new_username, "old_username": old_username}
                     )
                     
-                    conn.commit()
+                    db_session.commit()
+                finally:
+                    db_session.close()
                 
                 # Reload account manager cache
                 self.account_manager._load_accounts()
@@ -998,10 +1005,13 @@ class AutoRepostBotV2(commands.Bot):
             
             # 1. Test Database
             try:
-                with db.get_connection() as conn:
-                    result = conn.execute(text("SELECT COUNT(*) FROM accounts"))
+                db_session = SessionLocal()
+                try:
+                    result = db_session.execute(text("SELECT COUNT(*) FROM accounts"))
                     count = result.scalar()
                     results.append(("✅", "Database", f"Connected ({count} accounts)"))
+                finally:
+                    db_session.close()
             except Exception as e:
                 results.append(("❌", "Database", f"Error: {str(e)[:50]}"))
             
