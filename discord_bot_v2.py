@@ -1309,21 +1309,29 @@ class AutoRepostBotV2(commands.Bot):
                         self.account_manager.record_post(username, result['platforms'])
                         
                         if self.notification_channel:
-                            platforms_str = ', '.join(result['platforms'])
-                            await self.notification_channel.send(
-                                f"✅ **Scheduled post completed!**\n"
-                                f"Account: {username}\n"
-                                f"Platforms: {platforms_str}"
-                            )
+                            # Build success message with platform emojis
+                            platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                            successful_platforms = result['platforms']
+                            skipped_platforms = result.get('skipped_platforms', [])
                             
-                            # Check for platform URLs (returned from status check)
+                            platforms_str = ', '.join([f"{platform_emojis.get(p, '📱')} {p.upper()}" for p in successful_platforms])
+                            
+                            message = f"✅ **Scheduled post completed!**\n"
+                            message += f"Account: {username}\n"
+                            if successful_platforms:
+                                message += f"Platforms: {platforms_str}"
+                            
+                            await self.notification_channel.send(message)
+                            
+                            # Show platform URLs for successful uploads
                             platform_urls = result.get('platform_urls', {})
                             if platform_urls:
                                 for platform, platform_data in platform_urls.items():
                                     if isinstance(platform_data, dict):
                                         video_url = platform_data.get('url')
                                         if video_url:
-                                            await self.notification_channel.send(f"🔗 {platform.capitalize()}: {video_url}")
+                                            emoji = platform_emojis.get(platform, '🔗')
+                                            await self.notification_channel.send(f"{emoji} {platform.upper()}: {video_url}")
                             
                             # Fallback: check old response format
                             elif result.get('response'):
@@ -1333,7 +1341,22 @@ class AutoRepostBotV2(commands.Bot):
                                         platform_result = api_response.get('results', {}).get(platform, {})
                                         video_url = platform_result.get('url')
                                         if video_url:
-                                            await self.notification_channel.send(f"🔗 {platform.capitalize()}: {video_url}")
+                                            emoji = platform_emojis.get(platform, '🔗')
+                                            await self.notification_channel.send(f"{emoji} {platform.upper()}: {video_url}")
+                            
+                            # Show skipped platforms with specific reasons
+                            if skipped_platforms:
+                                skip_reasons = result.get('skip_reasons', {})
+                                skip_messages = []
+                                for platform in skipped_platforms:
+                                    emoji = platform_emojis.get(platform, '⚠️')
+                                    reason = skip_reasons.get(platform, 'Unknown reason')
+                                    skip_messages.append(f"{emoji} {platform.upper()}: {reason}")
+                                
+                                skip_text = '\n'.join(skip_messages)
+                                await self.notification_channel.send(
+                                    f"⚠️ **Skipped platforms**:\n{skip_text}"
+                                )
                         
                         file_info = self.drive_monitor.get_file_info(file_id)
                         if file_info:

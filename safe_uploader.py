@@ -623,6 +623,11 @@ class SafeMultiPlatformUploader:
                         newly_skipped.append(platform)
             
             skipped_platforms = _accumulated_skipped + newly_skipped
+            skip_reasons = {}  # Track why each platform was skipped
+            
+            # Record reasons for skipped platforms (daily limits)
+            for platform in newly_skipped:
+                skip_reasons[platform] = "Daily posting limit reached"
             
             if not allowed_platforms:
                 self.logger.warning("All platforms have reached daily limits - skipping upload entirely")
@@ -630,6 +635,7 @@ class SafeMultiPlatformUploader:
                     'success': False,
                     'error': 'Daily limits reached for all platforms',
                     'skipped_platforms': skipped_platforms,
+                    'skip_reasons': skip_reasons,
                     'auto_skipped': True
                 }
             
@@ -661,6 +667,7 @@ class SafeMultiPlatformUploader:
                         self.logger.warning("Removing Instagram from upload platforms due to transcoding failure")
                         allowed_platforms.remove('instagram')
                         skipped_platforms.append('instagram')
+                        skip_reasons['instagram'] = f"Video validation failed: {validation_result['error']} (transcoding failed)"
                         
                         if not allowed_platforms:
                             if transcoded_video_path and os.path.exists(transcoded_video_path):
@@ -674,6 +681,7 @@ class SafeMultiPlatformUploader:
                                 'success': False,
                                 'error': f"Video incompatible with Instagram and transcoding failed: {transcode_result['error']}",
                                 'skipped_platforms': skipped_platforms,
+                                'skip_reasons': skip_reasons,
                                 'validation_error': validation_result['error']
                             }
                 else:
@@ -681,12 +689,14 @@ class SafeMultiPlatformUploader:
                     self.logger.warning("Removing Instagram from upload platforms")
                     allowed_platforms.remove('instagram')
                     skipped_platforms.append('instagram')
+                    skip_reasons['instagram'] = f"Video incompatible: {validation_result['error']}"
                     
                     if not allowed_platforms:
                         return {
                             'success': False,
                             'error': f"Video incompatible with Instagram: {validation_result['error']}",
                             'skipped_platforms': skipped_platforms,
+                            'skip_reasons': skip_reasons,
                             'validation_error': validation_result['error']
                         }
             
@@ -807,6 +817,7 @@ class SafeMultiPlatformUploader:
                     'success': True,
                     'platforms': allowed_platforms,
                     'skipped_platforms': skipped_platforms,
+                    'skip_reasons': skip_reasons,
                     'response': status_result.get('results', {}),
                     'platform_urls': status_result.get('platform_urls', {})
                 }
@@ -827,6 +838,7 @@ class SafeMultiPlatformUploader:
                     'success': True,
                     'platforms': allowed_platforms,
                     'skipped_platforms': skipped_platforms,
+                    'skip_reasons': skip_reasons,
                     'response': result_data,
                     'platform_urls': platform_urls
                 }
