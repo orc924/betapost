@@ -8,6 +8,9 @@ import time
 import random
 import logging
 import requests
+import subprocess
+import json
+import tempfile
 from typing import Dict, List, Optional
 from datetime import datetime, timedelta
 from account_manager import AccountManager
@@ -171,6 +174,263 @@ class SafeMultiPlatformUploader:
         delay = base_seconds + random.uniform(0, 10)
         self.logger.info(f"Adding random delay: {delay:.1f} seconds")
         time.sleep(delay)
+    
+    def validate_video_for_instagram(self, video_path: str) -> Dict:
+        """Validate video against Instagram requirements using ffprobe
+        
+        Instagram Requirements:
+        - Minimum width: 720px (for 9:16 aspect ratio)
+        - Maximum width: 1080px recommended
+        - FPS: ≤60fps
+        - Codecs: H.264 video, AAC audio
+        - Aspect ratio: 9:16 (with ±5% tolerance)
+        - Max duration: 60 seconds for feed, 90 for reels
+        
+        Returns:
+            Dict with 'valid' (bool), 'metadata' (dict), 'error' (str), 'fixable' (bool)
+        """
+        try:
+            cmd = [
+                'ffprobe',
+                '-v', 'quiet',
+                '-print_format', 'json',
+                '-show_format',
+                '-show_streams',
+                video_path
+            ]
+            
+            self.logger.info(f"Running ffprobe on {video_path}")
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            
+            if result.returncode != 0:
+                return {
+                    'valid': False,
+                    'metadata': {},
+                    'error': f'ffprobe failed: {result.stderr}',
+                    'fixable': False
+                }
+            
+            probe_data = json.loads(result.stdout)
+            
+            video_stream = None
+            audio_stream = None
+            
+            for stream in probe_data.get('streams', []):
+                if stream.get('codec_type') == 'video' and not video_stream:
+                    video_stream = stream
+                elif stream.get('codec_type') == 'audio' and not audio_stream:
+                    audio_stream = stream
+            
+            if not video_stream:
+                return {
+                    'valid': False,
+                    'metadata': {},
+                    'error': 'No video stream found',
+                    'fixable': False
+                }
+            
+            width = int(video_stream.get('width', 0))
+            height = int(video_stream.get('height', 0))
+            codec = video_stream.get('codec_name', '')
+            fps_str = video_stream.get('r_frame_rate', '30/1')
+            
+            try:
+                fps_parts = fps_str.split('/')
+                fps = float(fps_parts[0]) / float(fps_parts[1]) if len(fps_parts) == 2 else float(fps_parts[0])
+            except:
+                fps = 30.0
+            
+            duration = float(probe_data.get('format', {}).get('duration', 0))
+            
+            audio_codec = audio_stream.get('codec_name', '') if audio_stream else 'none'
+            
+            metadata = {
+                'width': width,
+                'height': height,
+                'video_codec': codec,
+                'audio_codec': audio_codec,
+                'fps': fps,
+                'duration': duration,
+                'aspect_ratio': f"{width}:{height}"
+            }
+            
+            self.logger.info(f"Video metadata: {metadata}")
+            
+            if width == 0 or height == 0:
+                return {
+                    'valid': False,
+                    'metadata': metadata,
+                    'error': 'Invalid video dimensions',
+                    'fixable': False
+                }
+            
+            aspect_ratio = width / height
+            target_aspect = 9 / 16
+            aspect_diff = abs(aspect_ratio - target_aspect) / target_aspect
+            
+            errors = []
+            fixable = True
+            
+            if aspect_diff > 0.05:
+                errors.append(f'Aspect ratio {width}:{height} is not 9:16 (tolerance ±5%)')
+                fixable = False
+            
+            if width < 720:
+                errors.append(f'Width {width}px is below Instagram minimum of 720px')
+            
+            if fps > 60:
+                errors.append(f'FPS {fps:.1f} exceeds Instagram maximum of 60fps')
+            
+            if duration > 90:
+                errors.append(f'Duration {duration:.1f}s exceeds Instagram maximum of 90s')
+                fixable = False
+            
+            if codec.lower() not in ['h264', 'avc']:
+                errors.append(f'Video codec {codec} is not H.264')
+            
+            if audio_stream and audio_codec.lower() not in ['aac', 'mp3']:
+                errors.append(f'Audio codec {audio_codec} is not AAC')
+            
+            if errors:
+                return {
+                    'valid': False,
+                    'metadata': metadata,
+                    'error': '; '.join(errors),
+                    'fixable': fixable
+                }
+            
+            return {
+                'valid': True,
+                'metadata': metadata,
+                'error': '',
+                'fixable': True
+            }
+            
+        except subprocess.TimeoutExpired:
+            return {
+                'valid': False,
+                'metadata': {},
+                'error': 'ffprobe timeout',
+                'fixable': False
+            }
+        except Exception as e:
+            self.logger.error(f"Error validating video: {e}")
+            return {
+                'valid': False,
+                'metadata': {},
+                'error': f'Validation error: {str(e)}',
+                'fixable': False
+            }
+    
+    def transcode_for_instagram(self, video_path: str, output_path: str = None) -> Dict:
+        """Transcode video to Instagram specifications using ffmpeg
+        
+        Target specs:
+        - Resolution: 1080x1920 (9:16)
+        - FPS: 30fps
+        - Video codec: H.264
+        - Audio codec: AAC
+        - Scale and pad to maintain aspect ratio
+        
+        Returns:
+            Dict with 'success' (bool), 'path' (str), 'error' (str)
+        """
+        try:
+            if output_path is None:
+                temp_dir = tempfile.gettempdir()
+                temp_file = tempfile.NamedTemporaryFile(
+                    suffix='_instagram.mp4',
+                    dir=temp_dir,
+                    delete=False
+                )
+                output_path = temp_file.name
+                temp_file.close()
+            
+            self.logger.info(f"Transcoding {video_path} for Instagram -> {output_path}")
+            
+            cmd = [
+                'ffmpeg',
+                '-i', video_path,
+                '-vf', 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black',
+                '-c:v', 'libx264',
+                '-preset', 'fast',
+                '-crf', '23',
+                '-r', '30',
+                '-c:a', 'aac',
+                '-b:a', '128k',
+                '-ar', '44100',
+                '-movflags', '+faststart',
+                '-y',
+                output_path
+            ]
+            
+            self.logger.info(f"Running ffmpeg command: {' '.join(cmd)}")
+            
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=300
+            )
+            
+            if result.returncode != 0:
+                error_msg = result.stderr[-500:] if result.stderr else 'Unknown ffmpeg error'
+                self.logger.error(f"ffmpeg failed: {error_msg}")
+                
+                if os.path.exists(output_path):
+                    try:
+                        os.remove(output_path)
+                    except:
+                        pass
+                
+                return {
+                    'success': False,
+                    'path': '',
+                    'error': f'Transcoding failed: {error_msg}'
+                }
+            
+            if not os.path.exists(output_path):
+                return {
+                    'success': False,
+                    'path': '',
+                    'error': 'Transcoded file not created'
+                }
+            
+            file_size = os.path.getsize(output_path)
+            self.logger.info(f"Transcoding successful! Output: {output_path} ({file_size} bytes)")
+            
+            return {
+                'success': True,
+                'path': output_path,
+                'error': ''
+            }
+            
+        except subprocess.TimeoutExpired:
+            if output_path and os.path.exists(output_path):
+                try:
+                    os.remove(output_path)
+                except:
+                    pass
+            
+            return {
+                'success': False,
+                'path': '',
+                'error': 'Transcoding timeout (>5 minutes)'
+            }
+        except Exception as e:
+            self.logger.error(f"Error transcoding video: {e}")
+            
+            if output_path and os.path.exists(output_path):
+                try:
+                    os.remove(output_path)
+                except:
+                    pass
+            
+            return {
+                'success': False,
+                'path': '',
+                'error': f'Transcoding error: {str(e)}'
+            }
     
     def check_upload_status(self, request_id: str, max_attempts: int = 20, wait_seconds: int = 10) -> Dict:
         """Check status of a background upload using request_id
@@ -376,12 +636,66 @@ class SafeMultiPlatformUploader:
             if skipped_platforms:
                 self.logger.warning(f"Auto-excluded platforms at daily limit: {', '.join(skipped_platforms)}")
             
+            transcoded_video_path = None
+            actual_video_path = video_path
+            
+            if 'instagram' in allowed_platforms:
+                self.logger.info("Instagram detected in platforms - validating video for Instagram requirements")
+                
+                validation_result = self.validate_video_for_instagram(video_path)
+                
+                if validation_result['valid']:
+                    self.logger.info("Video passes Instagram validation - no transcoding needed")
+                elif validation_result['fixable']:
+                    self.logger.warning(f"Video failed Instagram validation but is fixable: {validation_result['error']}")
+                    self.logger.info("Attempting to transcode video for Instagram compatibility...")
+                    
+                    transcode_result = self.transcode_for_instagram(video_path)
+                    
+                    if transcode_result['success']:
+                        transcoded_video_path = transcode_result['path']
+                        actual_video_path = transcoded_video_path
+                        self.logger.info(f"Successfully transcoded video for Instagram: {transcoded_video_path}")
+                    else:
+                        self.logger.error(f"Transcoding failed: {transcode_result['error']}")
+                        self.logger.warning("Removing Instagram from upload platforms due to transcoding failure")
+                        allowed_platforms.remove('instagram')
+                        skipped_platforms.append('instagram')
+                        
+                        if not allowed_platforms:
+                            if transcoded_video_path and os.path.exists(transcoded_video_path):
+                                try:
+                                    os.remove(transcoded_video_path)
+                                    self.logger.info(f"Cleaned up failed transcoded file: {transcoded_video_path}")
+                                except:
+                                    pass
+                            
+                            return {
+                                'success': False,
+                                'error': f"Video incompatible with Instagram and transcoding failed: {transcode_result['error']}",
+                                'skipped_platforms': skipped_platforms,
+                                'validation_error': validation_result['error']
+                            }
+                else:
+                    self.logger.error(f"Video incompatible with Instagram (not fixable): {validation_result['error']}")
+                    self.logger.warning("Removing Instagram from upload platforms")
+                    allowed_platforms.remove('instagram')
+                    skipped_platforms.append('instagram')
+                    
+                    if not allowed_platforms:
+                        return {
+                            'success': False,
+                            'error': f"Video incompatible with Instagram: {validation_result['error']}",
+                            'skipped_platforms': skipped_platforms,
+                            'validation_error': validation_result['error']
+                        }
+            
             self._add_random_delay()
             
             url = f"{self.base_url}/api/upload"
             headers = {'Authorization': f'Apikey {self.api_key}'}
             
-            files = {'video': open(video_path, 'rb')}
+            files = {'video': open(actual_video_path, 'rb')}
             
             universal_caption = next(iter(captions.values())) if captions else "Check out this video!"
             
@@ -519,6 +833,13 @@ class SafeMultiPlatformUploader:
             
             self._record_post(allowed_platforms, video_path, result, username, drive_file_id)
             
+            if transcoded_video_path and os.path.exists(transcoded_video_path):
+                try:
+                    os.remove(transcoded_video_path)
+                    self.logger.info(f"Cleaned up temporary transcoded file: {transcoded_video_path}")
+                except Exception as e:
+                    self.logger.warning(f"Failed to clean up transcoded file: {e}")
+            
             return result
             
         except requests.exceptions.RequestException as e:
@@ -531,6 +852,13 @@ class SafeMultiPlatformUploader:
             try:
                 if 'files' in locals() and 'video' in files:
                     files['video'].close()
+            except:
+                pass
+            
+            try:
+                if 'transcoded_video_path' in locals() and transcoded_video_path and os.path.exists(transcoded_video_path):
+                    os.remove(transcoded_video_path)
+                    self.logger.info(f"Finally block: Cleaned up transcoded file: {transcoded_video_path}")
             except:
                 pass
     
