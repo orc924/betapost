@@ -1655,6 +1655,19 @@ class AutoRepostBotV2(commands.Bot):
         if not self.scheduler_loop.is_running():
             self.scheduler_loop.start()
         
+        print(f'📡 Syncing slash commands to {len(self.guilds)} guild(s)...')
+        self.logger.info(f"Attempting guild sync for {len(self.guilds)} guilds")
+        
+        for guild in self.guilds:
+            try:
+                self.tree.copy_global_to(guild=guild)
+                synced = await self.tree.sync(guild=guild)
+                self.logger.info(f"✅ Guild-specific sync completed for {guild.name}: {len(synced)} commands")
+                print(f'✅ Slash commands synced to {guild.name} ({len(synced)} commands) - commands ready instantly!')
+            except Exception as e:
+                self.logger.error(f"Failed to sync commands to guild {guild.name}: {e}")
+                print(f'⚠️ Command sync failed for {guild.name}: {e}')
+        
         for guild in self.guilds:
             channel = guild.get_channel(self.allowed_channel_id)
             if channel and channel.permissions_for(guild.me).send_messages:
