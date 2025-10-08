@@ -33,6 +33,113 @@ class SafeMultiPlatformUploader:
         self.logger = logging.getLogger('SafeMultiPlatformUploader')
         self.account_manager = AccountManager()
     
+    def _normalize_error(self, platform: str, raw_error_reason: str) -> Dict:
+        """
+        Normalize raw API error messages to user-friendly messages.
+        
+        Args:
+            platform: Platform name (tiktok, youtube, instagram, x, threads)
+            raw_error_reason: Raw error message from API
+            
+        Returns:
+            Dict with:
+            - code: Error code/category
+            - user_message: User-friendly error message
+            - action: Suggested action (auto_retry, manual_fix, contact_support)
+        """
+        if not raw_error_reason:
+            return {
+                'code': 'unknown',
+                'user_message': 'Unknown error occurred',
+                'action': 'auto_retry'
+            }
+        
+        error_lower = raw_error_reason.lower()
+        
+        # TikTok-specific errors
+        if platform == 'tiktok':
+            if 'spam_risk_too_many_posts' in error_lower or 'too many posts' in error_lower:
+                return {
+                    'code': 'daily_limit',
+                    'user_message': 'TikTok daily limit: Too many posts in 24h via API',
+                    'action': 'auto_retry'
+                }
+            elif 'video already exists' in error_lower or 'duplicate' in error_lower:
+                return {
+                    'code': 'duplicate',
+                    'user_message': 'Video already posted to TikTok',
+                    'action': 'manual_fix'
+                }
+        
+        # YouTube-specific errors
+        elif platform == 'youtube':
+            if 'daily upload limit' in error_lower or 'upload limit exceeded' in error_lower:
+                return {
+                    'code': 'daily_limit',
+                    'user_message': 'YouTube daily upload limit reached',
+                    'action': 'auto_retry'
+                }
+            elif 'quota exceeded' in error_lower:
+                return {
+                    'code': 'quota_exceeded',
+                    'user_message': 'YouTube API quota exceeded',
+                    'action': 'auto_retry'
+                }
+        
+        # Instagram-specific errors
+        elif platform == 'instagram':
+            if 'aspect ratio' in error_lower or 'invalid video' in error_lower:
+                return {
+                    'code': 'invalid_video',
+                    'user_message': 'Video format incompatible with Instagram',
+                    'action': 'manual_fix'
+                }
+            elif 'spam' in error_lower or 'rate limit' in error_lower:
+                return {
+                    'code': 'rate_limit',
+                    'user_message': 'Instagram rate limit: Too many posts too quickly',
+                    'action': 'auto_retry'
+                }
+        
+        # Generic API/network errors (all platforms)
+        if '502' in error_lower or '503' in error_lower or 'bad gateway' in error_lower:
+            return {
+                'code': 'api_unavailable',
+                'user_message': 'Upload-Post API temporarily unavailable',
+                'action': 'auto_retry'
+            }
+        elif '400' in error_lower or 'bad request' in error_lower:
+            return {
+                'code': 'api_error',
+                'user_message': 'Upload-Post API temporarily unavailable',
+                'action': 'auto_retry'
+            }
+        elif 'timeout' in error_lower or 'timed out' in error_lower:
+            return {
+                'code': 'timeout',
+                'user_message': 'Upload timeout - will retry automatically',
+                'action': 'auto_retry'
+            }
+        elif 'network error' in error_lower or 'connection' in error_lower:
+            return {
+                'code': 'network_error',
+                'user_message': 'Network connection issue - will retry',
+                'action': 'auto_retry'
+            }
+        elif 'authentication' in error_lower or 'auth' in error_lower or 'unauthorized' in error_lower:
+            return {
+                'code': 'auth_error',
+                'user_message': f'{platform.title()} account needs re-authentication',
+                'action': 'manual_fix'
+            }
+        
+        # Default: return raw error with auto_retry
+        return {
+            'code': 'unknown',
+            'user_message': raw_error_reason[:100],  # Truncate long errors
+            'action': 'auto_retry'
+        }
+    
     def get_connected_platforms(self, username: str) -> List[str]:
         """Query Upload-Post API to get actually connected platforms for an account
         

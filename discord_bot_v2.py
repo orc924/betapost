@@ -821,14 +821,41 @@ class AutoRepostBotV2(commands.Bot):
                                 emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(platform_name, '📱')
                                 await interaction.followup.send(f"✅ {emoji} {platform_name.capitalize()}: {video_url}")
                         
-                        # Show failed reasons
+                        # Show failed reasons with normalized errors and retry info
                         for failed in failed_platforms:
                             if isinstance(failed, dict):
                                 p_name = failed.get('platform', 'unknown')
                                 p_result = platform_results.get(p_name, {})
                                 error = p_result.get('error', 'Unknown error')
+                                attempt = failed.get('attempt', 1)
+                                
+                                # Normalize error message
+                                normalized = self.uploader._normalize_error(p_name, error)
+                                user_friendly_error = normalized['user_message']
+                                
                                 emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p_name, '📱')
-                                await interaction.followup.send(f"❌ {emoji} {p_name.capitalize()}: {error}")
+                                
+                                # Check if permanent failure (attempt >= 5)
+                                if attempt >= 5:
+                                    retry_str = "❌ Permanent failure - no more retries"
+                                    icon = "❌"
+                                else:
+                                    # Calculate retry time
+                                    from retry_manager import RetryManager
+                                    backoff = RetryManager.calculate_backoff_delay(attempt)
+                                    hours = int(backoff.total_seconds() // 3600)
+                                    minutes = int((backoff.total_seconds() % 3600) // 60)
+                                    
+                                    if hours > 0:
+                                        retry_str = f"Will retry in {hours}h {minutes}m"
+                                    elif minutes > 0:
+                                        retry_str = f"Will retry in {minutes} minutes"
+                                    else:
+                                        retry_str = "Will retry soon"
+                                    
+                                    icon = "⏰"
+                                
+                                await interaction.followup.send(f"{icon} {emoji} {p_name.capitalize()}: {user_friendly_error} • {retry_str}")
                     
                     status = self.account_manager.get_kpi_status(username)
                     # Show per-platform KPI summary
@@ -846,14 +873,41 @@ class AutoRepostBotV2(commands.Bot):
                     
                     await interaction.followup.send(f"❌ **Upload failed to all platforms**")
                     
-                    # Show failure reasons
+                    # Show failure reasons with normalized errors and retry info
                     for failed in failed_platforms:
                         if isinstance(failed, dict):
                             p_name = failed.get('platform', 'unknown')
                             p_result = platform_results.get(p_name, {})
                             error = p_result.get('error', 'Unknown error')
+                            attempt = failed.get('attempt', 1)
+                            
+                            # Normalize error message
+                            normalized = self.uploader._normalize_error(p_name, error)
+                            user_friendly_error = normalized['user_message']
+                            
                             emoji = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}.get(p_name, '📱')
-                            await interaction.followup.send(f"❌ {emoji} {p_name.capitalize()}: {error}")
+                            
+                            # Check if permanent failure (attempt >= 5)
+                            if attempt >= 5:
+                                retry_str = "❌ Permanent failure - no more retries"
+                                icon = "❌"
+                            else:
+                                # Calculate retry time
+                                from retry_manager import RetryManager
+                                backoff = RetryManager.calculate_backoff_delay(attempt)
+                                hours = int(backoff.total_seconds() // 3600)
+                                minutes = int((backoff.total_seconds() % 3600) // 60)
+                                
+                                if hours > 0:
+                                    retry_str = f"Will retry in {hours}h {minutes}m"
+                                elif minutes > 0:
+                                    retry_str = f"Will retry in {minutes} minutes"
+                                else:
+                                    retry_str = "Will retry soon"
+                                
+                                icon = "⏰"
+                            
+                            await interaction.followup.send(f"{icon} {emoji} {p_name.capitalize()}: {user_friendly_error} • {retry_str}")
                 
                 try:
                     os.remove(video_path)
@@ -1179,6 +1233,120 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.followup.send(embed=embed)
             self.logger.info(f"Diagnostics run - {len(failed)} failed, {len(warnings)} warnings")
+        
+        @self.tree.command(name="errors", description="View current platform errors and retry status")
+        async def errors(interaction: discord.Interaction):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            # Get active failures from RetryManager
+            failures = RetryManager.get_active_failures(limit=20)
+            
+            if not failures:
+                embed = discord.Embed(
+                    title="✅ No Platform Errors!",
+                    description="All systems operational - no active upload failures",
+                    color=discord.Color.green()
+                )
+                await interaction.followup.send(embed=embed)
+                return
+            
+            # Group failures by account
+            by_account = {}
+            for failure in failures:
+                username = failure['username']
+                if username not in by_account:
+                    by_account[username] = []
+                by_account[username].append(failure)
+            
+            # Build embed with all failures
+            embed = discord.Embed(
+                title="⚠️ Active Platform Errors",
+                description=f"Found {len(failures)} active failure(s) across {len(by_account)} account(s)",
+                color=discord.Color.orange()
+            )
+            
+            platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+            platform_names = {'tiktok': 'TikTok', 'youtube': 'YouTube', 'instagram': 'Instagram', 'x': 'X', 'threads': 'Threads'}
+            
+            current_time = datetime.now(pytz.UTC)
+            
+            for username, account_failures in by_account.items():
+                failure_lines = []
+                
+                for failure in account_failures:
+                    platform = failure['platform']
+                    filename = failure['filename']
+                    error_reason = failure['error_reason']
+                    attempt_number = failure['attempt_number']
+                    next_retry_time = failure['next_retry_time']
+                    
+                    # Normalize error message
+                    normalized = self.uploader._normalize_error(platform, error_reason)
+                    user_friendly_error = normalized['user_message']
+                    
+                    emoji = platform_emojis.get(platform, '📱')
+                    platform_name = platform_names.get(platform, platform.title())
+                    
+                    # Check if permanent failure (attempt >= 5)
+                    if attempt_number >= 5:
+                        icon = "❌"
+                        retry_info = "❌ Permanent failure - no more retries"
+                        failure_lines.append(
+                            f"{icon} **{emoji} {platform_name}** - {filename[:30]}\n"
+                            f"   └ {user_friendly_error}\n"
+                            f"   └ {retry_info}"
+                        )
+                    else:
+                        # Calculate time until next retry
+                        time_until_retry = next_retry_time - current_time
+                        
+                        if time_until_retry.total_seconds() > 0:
+                            # Format time remaining
+                            hours = int(time_until_retry.total_seconds() // 3600)
+                            minutes = int((time_until_retry.total_seconds() % 3600) // 60)
+                            
+                            if hours > 0:
+                                retry_str = f"in {hours}h {minutes}m"
+                            elif minutes > 0:
+                                retry_str = f"in {minutes} min"
+                            else:
+                                retry_str = "soon"
+                        else:
+                            retry_str = "ready now"
+                        
+                        # Calculate attempts remaining
+                        attempts_remaining = 5 - attempt_number
+                        
+                        # Choose icon based on attempt number
+                        if attempt_number >= 4:
+                            icon = "❌"  # Last attempt
+                        else:
+                            icon = "⏰"  # Retrying
+                        
+                        failure_lines.append(
+                            f"{icon} **{emoji} {platform_name}** - {filename[:30]}\n"
+                            f"   └ {user_friendly_error}\n"
+                            f"   └ Retry {retry_str} • {attempts_remaining} attempts left"
+                        )
+                
+                # Add field for this account (max 1024 chars per field)
+                field_value = "\n\n".join(failure_lines[:3])  # Limit to 3 per account to avoid overflow
+                if len(account_failures) > 3:
+                    field_value += f"\n\n...and {len(account_failures) - 3} more"
+                
+                embed.add_field(
+                    name=f"👤 {username}",
+                    value=field_value,
+                    inline=False
+                )
+            
+            embed.set_footer(text="💡 Failures will retry automatically with exponential backoff")
+            
+            await interaction.followup.send(embed=embed)
         
         @self.tree.command(name="scheduled", description="View scheduled posts")
         @app_commands.describe(username="Account username (leave empty for all)")
@@ -1782,6 +1950,28 @@ class AutoRepostBotV2(commands.Bot):
                                         self.account_manager.record_post(username, [platform])
                                         self.logger.info(f"✅ All platforms now successful for {filename}, marked as posted")
                                         
+                                        # Move to "Posted" folder since all platforms succeeded
+                                        file_info = await loop.run_in_executor(
+                                            self.executor,
+                                            self.drive_monitor.get_file_info,
+                                            file_id
+                                        )
+                                        if file_info:
+                                            parent_folder_id = file_info.get('parents', [None])[0]
+                                            if parent_folder_id:
+                                                posted_folder_id = await loop.run_in_executor(
+                                                    self.executor,
+                                                    self.drive_monitor.get_or_create_posted_folder,
+                                                    parent_folder_id
+                                                )
+                                                await loop.run_in_executor(
+                                                    self.executor,
+                                                    self.drive_monitor.move_file_to_folder,
+                                                    file_id,
+                                                    posted_folder_id
+                                                )
+                                                self.logger.info(f"📁 Moved {filename} to Posted folder")
+                                        
                                         if self.notification_channel:
                                             platform_result = platform_results.get(platform, {})
                                             url = platform_result.get('url', '')
@@ -1829,6 +2019,10 @@ class AutoRepostBotV2(commands.Bot):
                             platform_result = platform_results.get(platform, {})
                             error = platform_result.get('error', 'Unknown error')
                             
+                            # Normalize error message
+                            normalized = self.uploader._normalize_error(platform, error)
+                            user_friendly_error = normalized['user_message']
+                            
                             backoff_delay = retry_manager.calculate_backoff_delay(attempt_number + 1)
                             next_retry = datetime.utcnow() + backoff_delay
                             
@@ -1838,16 +2032,99 @@ class AutoRepostBotV2(commands.Bot):
                                     f"📹 Filename: {filename}\n"
                                     f"👤 Account: {username}\n"
                                     f"❌ {platform.title()} failed after 5 attempts\n"
-                                    f"📝 Error: {error}\n\n"
+                                    f"📝 Error: {user_friendly_error}\n\n"
                                     f"⚠️ Manual intervention may be required"
                                 )
+                                
+                                # Check if ALL platforms have completed (either success or permanent failure)
+                                if scheduled_post_id:
+                                    db = SessionLocal()
+                                    try:
+                                        scheduled_post = db.query(ScheduledPost).filter(ScheduledPost.id == scheduled_post_id).first()
+                                        if scheduled_post:
+                                            expected_platforms = scheduled_post.platforms or []
+                                            
+                                            # Check if all platforms are done (successful or attempt 5 failed)
+                                            all_done = True
+                                            any_success = False
+                                            
+                                            for exp_platform in expected_platforms:
+                                                # Check for success
+                                                has_success = db.query(PlatformUploadAttempt).filter(
+                                                    and_(
+                                                        PlatformUploadAttempt.account_id == account_id,
+                                                        PlatformUploadAttempt.drive_file_id == file_id,
+                                                        PlatformUploadAttempt.platform == exp_platform,
+                                                        PlatformUploadAttempt.success == True
+                                                    )
+                                                ).first()
+                                                
+                                                if has_success:
+                                                    any_success = True
+                                                    continue
+                                                
+                                                # Check if permanently failed (attempt 5)
+                                                latest_attempt = db.query(PlatformUploadAttempt).filter(
+                                                    and_(
+                                                        PlatformUploadAttempt.account_id == account_id,
+                                                        PlatformUploadAttempt.drive_file_id == file_id,
+                                                        PlatformUploadAttempt.platform == exp_platform
+                                                    )
+                                                ).order_by(PlatformUploadAttempt.timestamp.desc()).first()
+                                                
+                                                if not latest_attempt or latest_attempt.attempt_number < 5:
+                                                    all_done = False
+                                                    break
+                                            
+                                            if all_done:
+                                                # Move to appropriate folder
+                                                file_info = await loop.run_in_executor(
+                                                    self.executor,
+                                                    self.drive_monitor.get_file_info,
+                                                    file_id
+                                                )
+                                                
+                                                if file_info:
+                                                    parent_folder_id = file_info.get('parents', [None])[0]
+                                                    if parent_folder_id:
+                                                        if any_success:
+                                                            # Partial success - at least one platform worked
+                                                            # Move to Posted folder for visibility
+                                                            folder_id = await loop.run_in_executor(
+                                                                self.executor,
+                                                                self.drive_monitor.get_or_create_posted_folder,
+                                                                parent_folder_id
+                                                            )
+                                                            await loop.run_in_executor(
+                                                                self.executor,
+                                                                self.drive_monitor.move_file_to_folder,
+                                                                file_id,
+                                                                folder_id
+                                                            )
+                                                            self.logger.info(f"📁 Moved {filename} to Posted folder (partial success)")
+                                                        else:
+                                                            # Complete failure - all platforms failed
+                                                            folder_id = await loop.run_in_executor(
+                                                                self.executor,
+                                                                self.drive_monitor.get_or_create_failed_folder,
+                                                                parent_folder_id
+                                                            )
+                                                            await loop.run_in_executor(
+                                                                self.executor,
+                                                                self.drive_monitor.move_file_to_folder,
+                                                                file_id,
+                                                                folder_id
+                                                            )
+                                                            self.logger.info(f"📁 Moved {filename} to Failed to Post folder")
+                                    finally:
+                                        db.close()
                             else:
                                 await self.notification_channel.send(
                                     f"⏳ **Platform Retry Failed**\n"
                                     f"📹 Filename: {filename}\n"
                                     f"👤 Account: {username}\n"
                                     f"❌ {platform.title()} failed (attempt {attempt_number + 1}/5)\n"
-                                    f"📝 Error: {error}\n\n"
+                                    f"📝 Error: {user_friendly_error}\n\n"
                                     f"🔄 Next retry: {next_retry.strftime('%I:%M %p')}"
                                 )
                     
@@ -1974,6 +2251,28 @@ class AutoRepostBotV2(commands.Bot):
                                 f"👤 Account: {username}\n\n"
                                 f"{platform_status}"
                             )
+                        
+                        # FIXED: Move to "Posted" folder ONLY on full success
+                        file_info = await loop.run_in_executor(
+                            self.executor,
+                            self.drive_monitor.get_file_info,
+                            file_id
+                        )
+                        if file_info:
+                            parent_folder_id = file_info.get('parents', [None])[0]
+                            if parent_folder_id:
+                                posted_folder_id = await loop.run_in_executor(
+                                    self.executor,
+                                    self.drive_monitor.get_or_create_posted_folder,
+                                    parent_folder_id
+                                )
+                                await loop.run_in_executor(
+                                    self.executor,
+                                    self.drive_monitor.move_file_to_folder,
+                                    file_id,
+                                    posted_folder_id
+                                )
+                                self.logger.info(f"📁 Moved {filename} to Posted folder")
                     elif successful_platforms and failed_platforms:
                         self.scheduling_queue.mark_post_partial(post_id, successful_platforms, failed_platforms)
                         self.account_manager.record_post(username, successful_platforms)
@@ -2007,14 +2306,6 @@ class AutoRepostBotV2(commands.Bot):
                                 f"{platform_status}\n\n"
                                 f"🔄 Will retry failed platforms automatically"
                             )
-                    
-                    if result.get('success') or successful_platforms:
-                        file_info = self.drive_monitor.get_file_info(file_id)
-                        if file_info:
-                            parent_folder_id = file_info.get('parents', [None])[0]
-                            if parent_folder_id:
-                                posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
-                                self.drive_monitor.move_file_to_folder(file_id, posted_folder_id)
                     elif not successful_platforms and not failed_platforms:
                         error_msg = result.get('error', 'Unknown error')
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)

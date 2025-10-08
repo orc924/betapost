@@ -352,3 +352,117 @@ class RetryManager:
             return []
         finally:
             db.close()
+    
+    @staticmethod
+    def get_active_failures(limit: int = 20) -> List[Dict]:
+        """
+        Get current active failures (still retrying, not yet succeeded).
+        
+        Returns failures where:
+        - Platform has not succeeded yet (no successful attempt)
+        - Platform attempt_number < 5 (not permanently failed)
+        - Includes calculated next_retry_time
+        
+        Args:
+            limit: Maximum number of failures to return (default: 20)
+            
+        Returns:
+            List of dicts with:
+            - username: str
+            - filename: str
+            - platform: str
+            - error_reason: str
+            - attempt_number: int
+            - last_attempt_time: datetime
+            - next_retry_time: datetime
+        """
+        db = SessionLocal()
+        try:
+            current_time = datetime.now(timezone.utc)
+            
+            # Get latest failed attempts per account/file/platform
+            latest_failed_attempts = db.query(
+                PlatformUploadAttempt.account_id,
+                PlatformUploadAttempt.drive_file_id,
+                PlatformUploadAttempt.platform,
+                func.max(PlatformUploadAttempt.timestamp).label('latest_timestamp')
+            ).filter(
+                PlatformUploadAttempt.success == False
+            ).group_by(
+                PlatformUploadAttempt.account_id,
+                PlatformUploadAttempt.drive_file_id,
+                PlatformUploadAttempt.platform
+            ).subquery()
+            
+            # Query for active failures with account and scheduled post info
+            query = db.query(
+                PlatformUploadAttempt.account_id,
+                PlatformUploadAttempt.scheduled_post_id,
+                PlatformUploadAttempt.drive_file_id,
+                PlatformUploadAttempt.filename,
+                PlatformUploadAttempt.platform,
+                PlatformUploadAttempt.attempt_number,
+                PlatformUploadAttempt.timestamp,
+                PlatformUploadAttempt.error_reason,
+                Account.username,
+                ScheduledPost.scheduled_at
+            ).select_from(PlatformUploadAttempt).join(
+                latest_failed_attempts,
+                and_(
+                    PlatformUploadAttempt.account_id == latest_failed_attempts.c.account_id,
+                    PlatformUploadAttempt.drive_file_id == latest_failed_attempts.c.drive_file_id,
+                    PlatformUploadAttempt.platform == latest_failed_attempts.c.platform,
+                    PlatformUploadAttempt.timestamp == latest_failed_attempts.c.latest_timestamp
+                )
+            ).join(
+                Account,
+                PlatformUploadAttempt.account_id == Account.id
+            ).outerjoin(
+                ScheduledPost,
+                PlatformUploadAttempt.scheduled_post_id == ScheduledPost.id
+            ).filter(
+                PlatformUploadAttempt.attempt_number < 5
+            )
+            
+            results = []
+            for row in query.all():
+                # Check if this platform has succeeded (skip if it has)
+                has_success = db.query(PlatformUploadAttempt).filter(
+                    and_(
+                        PlatformUploadAttempt.account_id == row.account_id,
+                        PlatformUploadAttempt.drive_file_id == row.drive_file_id,
+                        PlatformUploadAttempt.platform == row.platform,
+                        PlatformUploadAttempt.success == True
+                    )
+                ).first()
+                
+                if has_success:
+                    continue
+                
+                # Calculate next retry time
+                backoff_delay = RetryManager.calculate_backoff_delay(row.attempt_number)
+                next_retry = row.timestamp + backoff_delay
+                
+                results.append({
+                    'username': row.username,
+                    'filename': row.filename,
+                    'platform': row.platform,
+                    'error_reason': row.error_reason or 'Unknown error',
+                    'attempt_number': row.attempt_number,
+                    'last_attempt_time': row.timestamp,
+                    'next_retry_time': next_retry
+                })
+            
+            # Sort by next retry time (soonest first) and limit
+            results.sort(key=lambda x: x['next_retry_time'])
+            results = results[:limit]
+            
+            logger.info(f"Found {len(results)} active failures (limit: {limit})")
+            
+            return results
+            
+        except Exception as e:
+            logger.error(f"Error getting active failures: {e}", exc_info=True)
+            return []
+        finally:
+            db.close()
