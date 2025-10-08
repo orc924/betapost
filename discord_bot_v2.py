@@ -960,6 +960,50 @@ class AutoRepostBotV2(commands.Bot):
             )
             await interaction.response.send_message(embed=embed)
         
+        @self.tree.command(name="set_uploadpost_profile", description="Set Upload-Post profile name for an account")
+        @app_commands.describe(
+            username="Bot account username",
+            uploadpost_profile="Upload-Post profile name (exact match from Upload-Post.com)"
+        )
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def set_uploadpost_profile(interaction: discord.Interaction, username: str, uploadpost_profile: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            account = self.account_manager.get_account(username)
+            if not account:
+                await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
+                return
+            
+            try:
+                db_session = SessionLocal()
+                try:
+                    db_session.execute(
+                        text("UPDATE accounts SET uploadpost_profile_name = :profile WHERE username = :username"),
+                        {"profile": uploadpost_profile, "username": username}
+                    )
+                    db_session.commit()
+                finally:
+                    db_session.close()
+                
+                self.account_manager._load_accounts()
+                
+                embed = discord.Embed(
+                    title="✅ Upload-Post Profile Set",
+                    description=f"Account: **{username}**\nUpload-Post Profile: **{uploadpost_profile}**\n\n"
+                                f"Videos will now be posted using this Upload-Post profile.",
+                    color=discord.Color.green()
+                )
+                await interaction.followup.send(embed=embed)
+                self.logger.info(f"Upload-Post profile set: {username} → {uploadpost_profile}")
+            
+            except Exception as e:
+                self.logger.error(f"Set profile error: {e}")
+                await interaction.followup.send(f"❌ Error setting profile: {str(e)}")
+        
         @self.tree.command(name="renameaccount", description="Rename an account (fixes typos)")
         @app_commands.describe(
             old_username="Current account username (typo)",
