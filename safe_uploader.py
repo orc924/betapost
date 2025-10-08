@@ -931,6 +931,8 @@ class SafeMultiPlatformUploader:
                     self.logger.warning(f"Removed unconfigured platforms for {username}: {removed}")
                     self.logger.info(f"Using account platforms: {platforms}")
             
+            skip_reasons = {}
+            
             # SMART DETECTION: Check Upload-Post API for actually connected platforms
             connected_platforms = self.get_connected_platforms(username)
             if connected_platforms:
@@ -948,8 +950,6 @@ class SafeMultiPlatformUploader:
             
             if _accumulated_skipped is None:
                 _accumulated_skipped = []
-            
-            skip_reasons = {}
             
             if drive_file_id:
                 validation = self.validate_file_assignment(drive_file_id, username, platforms)
@@ -977,17 +977,20 @@ class SafeMultiPlatformUploader:
             
             for platform in platforms:
                 if platform not in _accumulated_skipped:
-                    if self._can_post_to_platform(platform, username):
-                        allowed_platforms.append(platform)
+                    can_post, skip_reason = self.account_manager.can_post_to_platform(username, platform)
+                    if can_post:
+                        if self._can_post_to_platform(platform, username):
+                            allowed_platforms.append(platform)
+                        else:
+                            self.logger.info(f"Pre-upload check: Platform '{platform}' at KPI limit, skipping")
+                            newly_skipped.append(platform)
+                            skip_reasons[platform] = "KPI posting limit reached"
                     else:
-                        self.logger.info(f"Pre-upload check: Platform '{platform}' at daily limit, skipping")
+                        self.logger.warning(f"⚠️ Skipping {platform}: {skip_reason}")
                         newly_skipped.append(platform)
+                        skip_reasons[platform] = skip_reason
             
             skipped_platforms = _accumulated_skipped + newly_skipped
-            
-            # Record reasons for skipped platforms (daily limits)
-            for platform in newly_skipped:
-                skip_reasons[platform] = "Daily posting limit reached"
             
             if not allowed_platforms:
                 self.logger.warning("All platforms have reached daily limits - skipping upload entirely")

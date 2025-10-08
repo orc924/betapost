@@ -6,11 +6,19 @@ KPI system uses 24-hour rolling window from first post
 
 import os
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
 import pytz
 from database import SessionLocal, Account, RollingMetric
 from sqlalchemy.exc import SQLAlchemyError
+
+PLATFORM_DAILY_LIMITS = {
+    'tiktok': 6,      # Conservative limit to stay under TikTok's 8-10 spam threshold
+    'youtube': 6,     # Conservative limit to stay under YouTube's quota
+    'instagram': 15,  # More permissive
+    'threads': 15,    # More permissive
+    'x': 15          # More permissive
+}
 
 
 class AccountManager:
@@ -246,6 +254,24 @@ class AccountManager:
         except SQLAlchemyError as e:
             self.logger.error(f"Error getting posts in last 24h: {e}")
             return 0
+    
+    def can_post_to_platform(self, username: str, platform: str) -> Tuple[bool, Optional[str]]:
+        """Check if account can post to specific platform based on rolling 24h limit
+        
+        Returns:
+            (can_post, skip_reason): (True, None) if can post, (False, reason) if limit reached
+        """
+        platform_limit = PLATFORM_DAILY_LIMITS.get(platform)
+        if not platform_limit:
+            return (True, None)
+        
+        posts_24h = self.get_posts_in_last_24h(username, platform)
+        
+        if posts_24h >= platform_limit:
+            reason = f"{platform.title()} daily limit reached ({posts_24h}/{platform_limit} in 24h)"
+            return (False, reason)
+        
+        return (True, None)
     
     def can_post(self, username: str, platform: Optional[str] = None) -> bool:
         """Check if account can post to platform (under KPI limit or unlimited)

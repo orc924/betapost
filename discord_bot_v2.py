@@ -1130,6 +1130,68 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"Rename error: {e}")
                 await interaction.followup.send(f"❌ Error renaming account: {str(e)}")
         
+        @self.tree.command(name="delete_account", description="Delete an account and all its data (PERMANENT)")
+        @app_commands.describe(
+            username="Account username to delete",
+            confirm="Type DELETE to confirm (prevents accidents)"
+        )
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def delete_account(interaction: discord.Interaction, username: str, confirm: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            # Check if account exists
+            account = self.account_manager.get_account(username)
+            if not account:
+                await interaction.followup.send(f"❌ Account **{username}** not found!")
+                return
+            
+            # Require DELETE confirmation
+            if confirm != "DELETE":
+                await interaction.followup.send(f"❌ Please type `DELETE` exactly to confirm deletion of **{username}**")
+                return
+            
+            # Get stats before deletion
+            try:
+                db_session = SessionLocal()
+                try:
+                    # Count scheduled posts
+                    scheduled_count = db_session.execute(
+                        text("SELECT COUNT(*) FROM scheduled_posts WHERE account_id = (SELECT id FROM accounts WHERE username = :username)"),
+                        {"username": username}
+                    ).scalar()
+                    
+                    # Delete account (CASCADE will delete all related records)
+                    db_session.execute(
+                        text("DELETE FROM accounts WHERE username = :username"),
+                        {"username": username}
+                    )
+                    
+                    db_session.commit()
+                finally:
+                    db_session.close()
+                
+                # Reload account manager cache
+                self.account_manager._load_accounts()
+                
+                embed = discord.Embed(
+                    title="🗑️ Account Deleted",
+                    description=f"**{username}** and all associated data permanently deleted:\n"
+                                f"• {scheduled_count} scheduled post(s)\n"
+                                f"• All posting history\n"
+                                f"• All metrics",
+                    color=discord.Color.red()
+                )
+                await interaction.followup.send(embed=embed)
+                self.logger.info(f"Account deleted: {username} ({scheduled_count} scheduled posts)")
+            
+            except Exception as e:
+                self.logger.error(f"Delete account error: {e}")
+                await interaction.followup.send(f"❌ Error deleting account: {str(e)}")
+        
         @self.tree.command(name="diagnostics", description="Test all API keys and connections")
         async def diagnostics(interaction: discord.Interaction):
             if interaction.channel_id != self.allowed_channel_id:
@@ -2368,6 +2430,13 @@ class AutoRepostBotV2(commands.Bot):
         if stuck_count > 0:
             self.logger.warning(f"Reset {stuck_count} stuck processing posts on startup")
             print(f'⚠️ Reset {stuck_count} stuck processing posts')
+        
+        stuck_posts = self.scheduling_queue.get_stuck_posts()
+        if stuck_posts:
+            for post in stuck_posts:
+                self.logger.warning(f"🔄 Rescheduling stuck post: {post['filename']} for {post['username']}")
+                self.scheduling_queue.reschedule_now(post['id'])
+            print(f'🔄 Rescheduled {len(stuck_posts)} stuck posts')
         
         if not self.scheduler_loop.is_running():
             self.scheduler_loop.start()

@@ -422,6 +422,23 @@ class SchedulingQueue:
         else:
             selected_platforms = platforms
         
+        available_platforms = []
+        platform_skip_reasons = {}
+        
+        for platform in selected_platforms:
+            can_post, skip_reason = account_manager.can_post_to_platform(username, platform)
+            if can_post:
+                available_platforms.append(platform)
+            else:
+                platform_skip_reasons[platform] = skip_reason
+                self.logger.warning(f"⚠️ {skip_reason} for {username}")
+        
+        if not available_platforms:
+            self.logger.error(f"❌ No platforms available for {username} - all limits reached")
+            return []
+        
+        selected_platforms = available_platforms
+        
         try:
             with SessionLocal() as session:
                 db_account = session.query(Account).filter(Account.username == username).first()
@@ -1041,3 +1058,61 @@ class SchedulingQueue:
                 'posted': 0,
                 'failed': 0
             }
+    
+    def get_stuck_posts(self) -> List[Dict]:
+        """Get posts that should have been processed but are still pending
+        
+        Returns:
+            List of stuck posts (scheduled > 10 min ago, still pending)
+        """
+        try:
+            with SessionLocal() as session:
+                now = datetime.now(self.ny_tz)
+                cutoff = now - timedelta(minutes=10)
+                
+                stuck_posts = session.query(ScheduledPost).join(Account).filter(
+                    ScheduledPost.status == 'pending',
+                    ScheduledPost.scheduled_at < cutoff
+                ).all()
+                
+                result = []
+                for post in stuck_posts:
+                    result.append({
+                        'id': str(post.id),
+                        'username': post.account.username,
+                        'filename': post.filename,
+                        'scheduled_at': post.scheduled_at.isoformat(),
+                        'platforms': post.platforms or []
+                    })
+                
+                return result
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error getting stuck posts: {e}")
+            return []
+    
+    def reschedule_now(self, post_id: str) -> bool:
+        """Reschedule a stuck post to process immediately
+        
+        Args:
+            post_id: UUID of the post to reschedule
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            with SessionLocal() as session:
+                post = session.query(ScheduledPost).filter(
+                    ScheduledPost.id == post_id
+                ).first()
+                
+                if post:
+                    now = datetime.now(self.ny_tz)
+                    post.scheduled_at = now
+                    post.processing_started_at = None
+                    session.commit()
+                    self.logger.info(f"Rescheduled stuck post {post_id} to NOW")
+                    return True
+                return False
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error rescheduling post: {e}")
+            return False
