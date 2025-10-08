@@ -2107,6 +2107,95 @@ class AutoRepostBotV2(commands.Bot):
                                 )
                                 
                                 # Check if ALL platforms have completed (either success or permanent failure)
+                                # Works for both scheduled posts and instant posts
+                                db = SessionLocal()
+                                try:
+                                    # Get all platforms attempted for this file
+                                    all_platform_attempts = db.query(PlatformUploadAttempt.platform).filter(
+                                        and_(
+                                            PlatformUploadAttempt.account_id == account_id,
+                                            PlatformUploadAttempt.drive_file_id == file_id
+                                        )
+                                    ).distinct().all()
+                                    
+                                    attempted_platforms = [p[0] for p in all_platform_attempts]
+                                    
+                                    if attempted_platforms:
+                                        # Check if all platforms are done
+                                        all_done = True
+                                        any_success = False
+                                        
+                                        for exp_platform in attempted_platforms:
+                                            # Check for success
+                                            has_success = db.query(PlatformUploadAttempt).filter(
+                                                and_(
+                                                    PlatformUploadAttempt.account_id == account_id,
+                                                    PlatformUploadAttempt.drive_file_id == file_id,
+                                                    PlatformUploadAttempt.platform == exp_platform,
+                                                    PlatformUploadAttempt.success == True
+                                                )
+                                            ).first()
+                                            
+                                            if has_success:
+                                                any_success = True
+                                                continue
+                                            
+                                            # Check if permanently failed (attempt >= 5)
+                                            latest_attempt = db.query(PlatformUploadAttempt).filter(
+                                                and_(
+                                                    PlatformUploadAttempt.account_id == account_id,
+                                                    PlatformUploadAttempt.drive_file_id == file_id,
+                                                    PlatformUploadAttempt.platform == exp_platform
+                                                )
+                                            ).order_by(PlatformUploadAttempt.timestamp.desc()).first()
+                                            
+                                            if not latest_attempt or latest_attempt.attempt_number < 5:
+                                                all_done = False
+                                                break
+                                        
+                                        if all_done:
+                                            # Move to appropriate folder
+                                            file_info = await loop.run_in_executor(
+                                                self.executor,
+                                                self.drive_monitor.get_file_info,
+                                                file_id
+                                            )
+                                            
+                                            if file_info:
+                                                parent_folder_id = file_info.get('parents', [None])[0]
+                                                if parent_folder_id:
+                                                    if any_success:
+                                                        # Partial success - move to Posted folder
+                                                        folder_id = await loop.run_in_executor(
+                                                            self.executor,
+                                                            self.drive_monitor.get_or_create_posted_folder,
+                                                            parent_folder_id
+                                                        )
+                                                        await loop.run_in_executor(
+                                                            self.executor,
+                                                            self.drive_monitor.move_file_to_folder,
+                                                            file_id,
+                                                            folder_id
+                                                        )
+                                                        self.logger.info(f"📁 Moved {filename} to Posted folder (partial success)")
+                                                    else:
+                                                        # Complete failure - move to Failed folder
+                                                        folder_id = await loop.run_in_executor(
+                                                            self.executor,
+                                                            self.drive_monitor.get_or_create_failed_folder,
+                                                            parent_folder_id
+                                                        )
+                                                        await loop.run_in_executor(
+                                                            self.executor,
+                                                            self.drive_monitor.move_file_to_folder,
+                                                            file_id,
+                                                            folder_id
+                                                        )
+                                                        self.logger.info(f"📁 Moved {filename} to Failed to Post folder")
+                                finally:
+                                    db.close()
+                                
+                                # LEGACY: Also check scheduled posts for backwards compatibility
                                 if scheduled_post_id:
                                     db = SessionLocal()
                                     try:

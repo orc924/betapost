@@ -369,9 +369,34 @@ class SafeMultiPlatformUploader:
                 
                 self.logger.info(f"Logged {len(platforms)} platform attempts: {len(successful_platforms)} successful, {len(failed_platforms)} failed")
                 
+                # Build platform_results dict with URLs we just saved to database
+                platform_results = {}
+                
+                for platform in successful_platforms:
+                    # Get the URL we just saved to database
+                    latest_attempt = session.query(PlatformUploadAttempt).filter(
+                        PlatformUploadAttempt.account_id == account_id,
+                        PlatformUploadAttempt.drive_file_id == drive_file_id,
+                        PlatformUploadAttempt.platform == platform
+                    ).order_by(PlatformUploadAttempt.timestamp.desc()).first()
+                    
+                    platform_results[platform] = {
+                        'success': True,
+                        'url': latest_attempt.post_url if latest_attempt and latest_attempt.post_url else '',
+                        'error': None
+                    }
+                
+                for failed in failed_platforms:
+                    platform_results[failed['platform']] = {
+                        'success': False,
+                        'url': None,
+                        'error': failed.get('error', 'Unknown error')
+                    }
+                
                 return {
                     'successful_platforms': successful_platforms,
-                    'failed_platforms': failed_platforms
+                    'failed_platforms': failed_platforms,
+                    'platform_results': platform_results  # NEW: Include actual URLs from database
                 }
                 
         except SQLAlchemyError as e:
@@ -410,6 +435,7 @@ class SafeMultiPlatformUploader:
                 
                 successful_platforms = platform_tracking.get('successful_platforms', [])
                 failed_platforms = platform_tracking.get('failed_platforms', [])
+                platform_results = platform_tracking.get('platform_results', {})  # Use URLs from _log_platform_attempt!
                 
                 if successful_platforms:
                     overall_success = True
@@ -438,38 +464,11 @@ class SafeMultiPlatformUploader:
                 else:
                     self.logger.error(f"❌ Complete failure for {username}: 0/{len(platforms)} platforms posted")
                 
-                platform_results = {}
-                for platform in successful_platforms:
-                    response_data = result.get('response', {})
-                    results = response_data.get('results', [])
-                    
-                    platform_data = {}
-                    if isinstance(results, list):
-                        for item in results:
-                            if isinstance(item, dict) and item.get('platform') == platform:
-                                platform_data = item
-                                break
-                    elif isinstance(results, dict):
-                        platform_data = results.get(platform, {})
-                    
-                    platform_results[platform] = {
-                        'success': True,
-                        'url': platform_data.get('post_url') or platform_data.get('url', ''),
-                        'error': None
-                    }
-                
-                for failed in failed_platforms:
-                    platform = failed.get('platform')
-                    platform_results[platform] = {
-                        'success': False,
-                        'url': None,
-                        'error': failed.get('error', 'Unknown error')
-                    }
-                
+                # Use platform_results directly from _log_platform_attempt (already has correct URLs from database)
                 return {
                     'successful_platforms': successful_platforms,
                     'failed_platforms': failed_platforms,
-                    'platform_results': platform_results
+                    'platform_results': platform_results  # URLs already extracted correctly by _log_platform_attempt
                 }
                 
         except SQLAlchemyError as e:
