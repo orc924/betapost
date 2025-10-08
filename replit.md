@@ -58,11 +58,26 @@ The system includes comprehensive error tracking with user-friendly explanations
 - Permanent failures (5 attempts exhausted) → Videos moved to "Failed to Post" subfolder
 - Partial success → Videos kept in place for platform-specific retries, then moved when all platforms complete
 
+**Platform-Specific Daily Limits:**
+- **TikTok**: 6 posts per account per 24h (prevents spam_risk errors)
+- **YouTube**: 6 posts per account per 24h (prevents quota exceeded errors)
+- **Instagram/X/Threads**: 15 posts per account per 24h
+- Limits enforced at both scheduling time and upload time
+- Posts continue to available platforms when one platform hits limit
+- Clear skip reasons logged for platforms at limit
+
+**Auto-Recovery System:**
+- Detects stuck posts (pending >10 minutes) on bot startup
+- Automatically reschedules stuck posts to process immediately
+- Prevents missed uploads from app restarts or crashes
+- Runs every bot startup for maximum reliability
+
 **Additional Resilience:**
 - Graceful degradation for individual platform failures
 - Upload-Post API verification before retrying
 - Duplicate detection prevents scheduling the same video twice
 - Cross-account collision prevention (5-minute minimum gap between posts)
+- **/delete_account** command with confirmation for safe account removal
 
 ### Security Considerations
 
