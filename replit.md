@@ -28,7 +28,7 @@ The system supports file-based (`config.json`) and environment-based (`config_re
 ### Data Storage
 
 **PostgreSQL Database**: Serves as the primary persistent storage, ensuring data consistency across deployments. It includes tables for:
--   **Accounts**: Stores account configurations (username, KPI limits, folder IDs, enabled platforms).
+-   **Accounts**: Stores account configurations (username, Upload-Post profile name mapping, KPI limits, folder IDs, enabled platforms). The `uploadpost_profile_name` field maps bot usernames to actual Upload-Post.com profiles, ensuring videos post to the correct social media accounts.
 -   **Scheduled Posts**: Manages the video scheduling queue with file IDs, timestamps, status (pending/processing/posted/partial/failed), and platform assignments.
 -   **Posting History**: Records all posted videos with timestamps, platforms, success status, and API responses.
 -   **Rolling Metrics**: Tracks 24-hour post counts per account/platform for KPI enforcement.
