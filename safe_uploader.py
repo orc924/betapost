@@ -37,12 +37,25 @@ class SafeMultiPlatformUploader:
         """Query Upload-Post API to get actually connected platforms for an account
         
         Args:
-            username: Account username to check
+            username: Bot account username to check
             
         Returns:
             List of connected platform names (e.g., ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
         """
         try:
+            # CRITICAL FIX: Get Upload-Post profile name from account configuration
+            account = self.account_manager.get_account(username)
+            if not account:
+                self.logger.warning(f"Account {username} not found in database")
+                return []
+            
+            # Use Upload-Post profile name if configured, otherwise fall back to username
+            uploadpost_profile = account.get('uploadpost_profile_name') or username
+            if account.get('uploadpost_profile_name'):
+                self.logger.info(f"Using Upload-Post profile '{uploadpost_profile}' for bot account '{username}'")
+            else:
+                self.logger.warning(f"No Upload-Post profile configured for '{username}', using username as fallback")
+            
             url = f"{self.base_url}/api/profiles"
             headers = {'Authorization': f'Apikey {self.api_key}'}
             
@@ -51,9 +64,9 @@ class SafeMultiPlatformUploader:
             if response.status_code == 200:
                 profiles = response.json()
                 
-                # Find the profile matching this username
+                # Find the profile matching the Upload-Post profile name
                 for profile in profiles:
-                    if profile.get('username') == username:
+                    if profile.get('username') == uploadpost_profile or profile.get('name') == uploadpost_profile:
                         # Get connected platforms from the profile
                         connected = []
                         platforms_data = profile.get('platforms', {})
@@ -63,10 +76,10 @@ class SafeMultiPlatformUploader:
                             if platforms_data.get(platform, {}).get('connected'):
                                 connected.append(platform)
                         
-                        self.logger.info(f"Found connected platforms for {username}: {connected}")
+                        self.logger.info(f"Found connected platforms for Upload-Post profile '{uploadpost_profile}': {connected}")
                         return connected
                 
-                self.logger.warning(f"Account {username} not found in Upload-Post profiles")
+                self.logger.warning(f"Upload-Post profile '{uploadpost_profile}' not found in Upload-Post API")
                 return []
             else:
                 self.logger.error(f"Failed to get profiles: {response.status_code}")
