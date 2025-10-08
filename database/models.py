@@ -11,6 +11,7 @@ class Account(Base):
     
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     username = Column(Text, unique=True, nullable=False, index=True)
+    uploadpost_profile_name = Column(Text, nullable=True)
     kpi_limit = Column(Integer, nullable=False, default=10)
     instant_folder_id = Column(Text, nullable=True)
     scheduled_folder_id = Column(Text, nullable=True)

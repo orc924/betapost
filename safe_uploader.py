@@ -949,13 +949,22 @@ class SafeMultiPlatformUploader:
             
             universal_caption = next(iter(captions.values())) if captions else "Check out this video!"
             
+            # CRITICAL FIX: Use Upload-Post profile name if configured, otherwise fall back to username
+            uploadpost_user = username
+            if account and account.get('uploadpost_profile_name'):
+                uploadpost_user = account['uploadpost_profile_name']
+                self.logger.info(f"✅ Using Upload-Post profile: '{uploadpost_user}' (mapped from '{username}')")
+            else:
+                self.logger.warning(f"⚠️ No Upload-Post profile configured for '{username}', using username as fallback")
+            
             data = [
-                ('user', username),
+                ('user', uploadpost_user),
                 ('title', universal_caption[:280])
             ]
             
             # CRITICAL LOGGING: Show exactly what we're sending to Upload-Post
             self.logger.info(f"🔍 UPLOAD REQUEST for account '{username}':")
+            self.logger.info(f"   Upload-Post Profile: '{uploadpost_user}'")
             self.logger.info(f"   Platforms: {allowed_platforms}")
             self.logger.info(f"   Video: {os.path.basename(video_path)}")
             
