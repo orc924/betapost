@@ -269,7 +269,7 @@ class SchedulingQueue:
                 f"{collision['conflict_time'].strftime('%I:%M %p')}. Advancing 5 min..."
             )
     
-    def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None) -> Dict:
+    def is_file_already_scheduled_or_posted(self, drive_file_id: str, username: str = None, platforms: List[str] = None, filename: str = None) -> Dict:
         """Check if a file ID is already in the queue OR posting history for THIS ACCOUNT ONLY
         
         This is the MASTER duplicate prevention check. It checks:
@@ -360,6 +360,68 @@ class SchedulingQueue:
                             'is_conflict': False,
                             'message': f"File already posted for {username}"
                         }
+                
+                if filename:
+                    filename_in_queue = session.query(ScheduledPost).join(Account).filter(
+                        ScheduledPost.filename == filename,
+                        ScheduledPost.status.in_(['pending', 'posted', 'processing']),
+                        Account.username == username
+                    ).first()
+                    
+                    if filename_in_queue:
+                        self.logger.info(f"✅ Found duplicate by FILENAME: {filename} for {username}")
+                        
+                        if platforms:
+                            post_platforms = filename_in_queue.platforms or []
+                            platform_overlap = any(p in post_platforms for p in platforms)
+                            if not platform_overlap:
+                                pass
+                            else:
+                                return {
+                                    'exists': True,
+                                    'username': username,
+                                    'status': filename_in_queue.status,
+                                    'is_conflict': False,
+                                    'message': f'Same filename already {filename_in_queue.status} for {username} on overlapping platforms'
+                                }
+                        else:
+                            return {
+                                'exists': True,
+                                'username': username,
+                                'status': filename_in_queue.status,
+                                'is_conflict': False,
+                                'message': f'Same filename already {filename_in_queue.status} for {username}'
+                            }
+                    
+                    filename_in_history = session.query(PostingHistory).join(Account).filter(
+                        PostingHistory.video_filename == filename,
+                        Account.username == username
+                    ).first()
+                    
+                    if filename_in_history:
+                        self.logger.info(f"✅ Found duplicate by FILENAME in history: {filename} for {username}")
+                        
+                        if platforms:
+                            hist_platforms = filename_in_history.platforms or []
+                            platform_overlap = any(p in hist_platforms for p in platforms)
+                            if not platform_overlap:
+                                pass
+                            else:
+                                return {
+                                    'exists': True,
+                                    'username': username,
+                                    'status': 'posted',
+                                    'is_conflict': False,
+                                    'message': f'Same filename already posted for {username} on overlapping platforms'
+                                }
+                        else:
+                            return {
+                                'exists': True,
+                                'username': username,
+                                'status': 'posted',
+                                'is_conflict': False,
+                                'message': f'Same filename already posted for {username}'
+                            }
                 
                 self.logger.info(f"✅ NO duplicate for {username}: file={drive_file_id} is ELIGIBLE")
                 return {'exists': False, 'is_conflict': False}
@@ -518,7 +580,7 @@ class SchedulingQueue:
                 
                 for file_id, filename in zip(drive_file_ids, filenames):
                     self.logger.info(f"🔍 CHECKING FILE: id={file_id}, name={filename}, user={username}, platforms={selected_platforms}")
-                    assignment_check = self.is_file_already_scheduled_or_posted(file_id, username, selected_platforms)
+                    assignment_check = self.is_file_already_scheduled_or_posted(file_id, username, selected_platforms, filename)
                     
                     self.logger.info(f"✅ DUPLICATE CHECK RESULT: {filename}: exists={assignment_check['exists']}, found_user={assignment_check.get('username', 'N/A')}, status={assignment_check.get('status', 'N/A')}, conflict={assignment_check.get('is_conflict', False)}")
                     

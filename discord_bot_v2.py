@@ -622,8 +622,16 @@ class AutoRepostBotV2(commands.Bot):
                     await interaction.followup.send("❌ Invalid Drive link!")
                     return
                 
+                # Get file info to fetch filename
+                file_info = await loop.run_in_executor(
+                    self.executor,
+                    self.drive_monitor.get_file_info,
+                    file_id
+                )
+                filename = file_info.get('name') if file_info else None
+                
                 # Check duplicate status
-                result = self.scheduling_queue.is_file_already_scheduled_or_posted(file_id, username, None)
+                result = self.scheduling_queue.is_file_already_scheduled_or_posted(file_id, username, None, filename)
                 
                 if result['exists']:
                     await interaction.followup.send(
@@ -716,7 +724,7 @@ class AutoRepostBotV2(commands.Bot):
                 
                 # Check if already posted
                 duplicate_result = self.scheduling_queue.is_file_already_scheduled_or_posted(
-                    video_file_id, username, allowed_platforms
+                    video_file_id, username, allowed_platforms, filename
                 )
                 
                 if duplicate_result['exists']:
