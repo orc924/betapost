@@ -954,6 +954,11 @@ class SafeMultiPlatformUploader:
                 ('title', universal_caption[:280])
             ]
             
+            # CRITICAL LOGGING: Show exactly what we're sending to Upload-Post
+            self.logger.info(f"🔍 UPLOAD REQUEST for account '{username}':")
+            self.logger.info(f"   Platforms: {allowed_platforms}")
+            self.logger.info(f"   Video: {os.path.basename(video_path)}")
+            
             for platform in allowed_platforms:
                 data.append(('platform[]', platform))
             
@@ -1088,6 +1093,12 @@ class SafeMultiPlatformUploader:
                                     platform_urls[platform] = {'url': url_encoded}
                                 elif platform:
                                     platform_urls[platform] = platform_result
+                
+                # CRITICAL LOGGING: Show exactly what URLs Upload-Post returned
+                self.logger.info(f"🔍 UPLOAD RESPONSE for account '{username}':")
+                for platform, url_data in platform_urls.items():
+                    url = url_data.get('url', 'no URL') if isinstance(url_data, dict) else str(url_data)
+                    self.logger.info(f"   {platform}: {url}")
                 
                 result = {
                     'success': True,
