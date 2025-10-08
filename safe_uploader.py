@@ -1081,13 +1081,31 @@ class SafeMultiPlatformUploader:
                         'skipped_platforms': skipped_platforms
                     }
                 
+                # CRITICAL FIX: Process results list into platform_urls dict (same as synchronous path)
+                from urllib.parse import quote
+                platform_urls = status_result.get('platform_urls', {})
+                
+                # If platform_urls not already processed, build it from results
+                if not platform_urls and 'results' in status_result:
+                    results = status_result['results']
+                    if isinstance(results, list):
+                        for platform_result in results:
+                            if isinstance(platform_result, dict):
+                                platform = platform_result.get('platform')
+                                url = platform_result.get('post_url') or platform_result.get('url')
+                                if platform and url:
+                                    url_encoded = quote(url, safe=':/?#[]@!$&\'()*+,;=')
+                                    platform_urls[platform] = {'url': url_encoded}
+                                elif platform:
+                                    platform_urls[platform] = platform_result
+                
                 result = {
                     'success': True,
                     'platforms': allowed_platforms,
                     'skipped_platforms': skipped_platforms,
                     'skip_reasons': skip_reasons,
-                    'response': status_result.get('results', {}),
-                    'platform_urls': status_result.get('platform_urls', {})
+                    'response': {'results': status_result.get('results', [])},
+                    'platform_urls': platform_urls
                 }
             else:
                 from urllib.parse import quote
