@@ -208,13 +208,6 @@ class RetryManager:
                 )
                 return False
             
-            if latest_attempt.attempt_number >= 5:
-                logger.warning(
-                    f"Max retries (5) exceeded for platform {platform}, account {account_id}, "
-                    f"file {drive_file_id}"
-                )
-                return False
-            
             backoff_delay = RetryManager.calculate_backoff_delay(latest_attempt.attempt_number)
             next_retry_time = latest_attempt.timestamp + backoff_delay
             current_time = datetime.now(timezone.utc)
@@ -300,12 +293,26 @@ class RetryManager:
             ).join(
                 Account,
                 PlatformUploadAttempt.account_id == Account.id
-            ).filter(
-                PlatformUploadAttempt.attempt_number < 5
+            ).outerjoin(
+                ScheduledPost,
+                PlatformUploadAttempt.scheduled_post_id == ScheduledPost.id
             )
             
             results = []
+            rescheduled_posts = set()
+            
             for row in query.all():
+                # Skip if post is scheduled for future (respect 24h reschedule)
+                if row.scheduled_post_id:
+                    # Get the scheduled post
+                    scheduled_post = db.query(ScheduledPost).filter(
+                        ScheduledPost.id == row.scheduled_post_id
+                    ).first()
+                    
+                    if scheduled_post and scheduled_post.scheduled_at > current_time:
+                        logger.info(f"Skipping {row.filename} - scheduled for future: {scheduled_post.scheduled_at}")
+                        continue
+                
                 has_success = db.query(PlatformUploadAttempt).filter(
                     and_(
                         PlatformUploadAttempt.account_id == row.account_id,
@@ -316,6 +323,21 @@ class RetryManager:
                 ).first()
                 
                 if has_success:
+                    continue
+                
+                if row.attempt_number >= 5:
+                    post_key = (str(row.account_id), row.drive_file_id)
+                    if post_key not in rescheduled_posts:
+                        logger.info(
+                            f"Post reached 5 attempts - rescheduling for 24h later: "
+                            f"{row.filename} for {row.username} on {row.platform}"
+                        )
+                        RetryManager.reschedule_post_and_reset_attempts(
+                            str(row.account_id),
+                            row.drive_file_id,
+                            str(row.scheduled_post_id) if row.scheduled_post_id else None
+                        )
+                        rescheduled_posts.add(post_key)
                     continue
                 
                 backoff_delay = RetryManager.calculate_backoff_delay(row.attempt_number)
@@ -420,8 +442,6 @@ class RetryManager:
             ).outerjoin(
                 ScheduledPost,
                 PlatformUploadAttempt.scheduled_post_id == ScheduledPost.id
-            ).filter(
-                PlatformUploadAttempt.attempt_number < 5
             )
             
             results = []
@@ -464,5 +484,60 @@ class RetryManager:
         except Exception as e:
             logger.error(f"Error getting active failures: {e}", exc_info=True)
             return []
+        finally:
+            db.close()
+    
+    @staticmethod
+    def reschedule_post_and_reset_attempts(account_id: str, drive_file_id: str, scheduled_post_id: str = None) -> bool:
+        """
+        Reschedule a post for 24 hours later and reset all platform attempt counters.
+        
+        This is called when a post has reached 5 attempts on any platform to give it
+        a fresh start after 24 hours instead of marking it as permanently failed.
+        
+        Args:
+            account_id: The account UUID
+            drive_file_id: The Google Drive file ID
+            scheduled_post_id: The scheduled post UUID (optional, for scheduled posts only)
+            
+        Returns:
+            bool: True if rescheduled successfully, False otherwise
+        """
+        db = SessionLocal()
+        try:
+            if scheduled_post_id:
+                scheduled_post = db.query(ScheduledPost).filter(
+                    ScheduledPost.id == scheduled_post_id
+                ).first()
+                
+                if scheduled_post:
+                    new_scheduled_time = datetime.now(timezone.utc) + timedelta(hours=24)
+                    scheduled_post.scheduled_at = new_scheduled_time
+                    scheduled_post.status = 'pending'
+                    logger.info(
+                        f"Rescheduled post {scheduled_post_id} for {new_scheduled_time} "
+                        f"(24h from now) after reaching 5 attempts"
+                    )
+            
+            deleted_count = db.query(PlatformUploadAttempt).filter(
+                and_(
+                    PlatformUploadAttempt.account_id == account_id,
+                    PlatformUploadAttempt.drive_file_id == drive_file_id
+                )
+            ).delete()
+            
+            db.commit()
+            
+            logger.info(
+                f"Reset {deleted_count} platform attempts for account {account_id}, "
+                f"file {drive_file_id} - fresh start after 5 attempts"
+            )
+            
+            return True
+            
+        except Exception as e:
+            db.rollback()
+            logger.error(f"Error rescheduling post and resetting attempts: {e}", exc_info=True)
+            return False
         finally:
             db.close()
