@@ -38,7 +38,31 @@ The system supports file-based (`config.json`) and environment-based (`config_re
 
 ### Error Handling & Resilience
 
-The system includes retry logic with exponential backoff for Google Drive and Upload-Post API calls. It's designed for graceful degradation, allowing operations to continue despite individual platform upload or video processing failures. Per-platform tracking includes a smart retry system with Upload-Post API verification before retrying (prevents wasting retries on disconnected platforms). Duplicate detection prevents scheduling the same video twice. Cross-account collision prevention ensures a minimum 5-minute gap between posts from different accounts.
+The system includes comprehensive error tracking with user-friendly explanations and intelligent retry logic:
+
+**Retry System with Exponential Backoff:**
+- Attempt 1: 5 minutes
+- Attempt 2: 15 minutes
+- Attempt 3: 1 hour
+- Attempt 4: 3 hours
+- Attempt 5+: 6 hours (max attempts = 5)
+
+**Error Infrastructure:**
+- **User-Friendly Error Messages**: Raw API errors are normalized into clear explanations (e.g., "TikTok daily limit: Too many posts in 24h via API" instead of raw JSON errors)
+- **/errors Discord Command**: Shows all active platform failures with retry times, attempts remaining, and clear explanations
+- **Enhanced Notifications**: All error messages include retry timing for active failures or "Permanent failure - no more retries" for exhausted attempts
+- **Per-Platform Tracking**: Individual platform failures are tracked in `platform_upload_attempts` table with attempt numbers, error reasons, and timestamps
+
+**Folder Organization:**
+- Successful uploads → Videos moved to "Posted" subfolder
+- Permanent failures (5 attempts exhausted) → Videos moved to "Failed to Post" subfolder
+- Partial success → Videos kept in place for platform-specific retries, then moved when all platforms complete
+
+**Additional Resilience:**
+- Graceful degradation for individual platform failures
+- Upload-Post API verification before retrying
+- Duplicate detection prevents scheduling the same video twice
+- Cross-account collision prevention (5-minute minimum gap between posts)
 
 ### Security Considerations
 
