@@ -845,8 +845,8 @@ class AutoRepostBotV2(commands.Bot):
                                 
                                 # Check if permanent failure (attempt >= 5)
                                 if attempt >= 5:
-                                    retry_str = "❌ Permanent failure - no more retries"
-                                    icon = "❌"
+                                    retry_str = "🔄 Will auto-reschedule for 24h later (infinite retries)"
+                                    icon = "🔄"
                                 else:
                                     # Calculate retry time
                                     from retry_manager import RetryManager
@@ -897,8 +897,8 @@ class AutoRepostBotV2(commands.Bot):
                             
                             # Check if permanent failure (attempt >= 5)
                             if attempt >= 5:
-                                retry_str = "❌ Permanent failure - no more retries"
-                                icon = "❌"
+                                retry_str = "🔄 Will auto-reschedule for 24h later (infinite retries)"
+                                icon = "🔄"
                             else:
                                 # Calculate retry time
                                 from retry_manager import RetryManager
