@@ -40,23 +40,27 @@ The system supports file-based (`config.json`) and environment-based (`config_re
 
 The system includes comprehensive error tracking with user-friendly explanations and intelligent retry logic:
 
-**Retry System with Exponential Backoff:**
+**Infinite Retry System with Smart Rescheduling:**
 - Attempt 1: 5 minutes
 - Attempt 2: 15 minutes
 - Attempt 3: 1 hour
 - Attempt 4: 3 hours
-- Attempt 5+: 6 hours (max attempts = 5)
+- Attempt 5: 6 hours
+- After 5 attempts: Post automatically rescheduled for 24 hours later with fresh attempt counter
+- **No permanent failures** - videos keep retrying until successful
+- System prevents API spam by enforcing 24-hour wait between retry cycles
 
 **Error Infrastructure:**
 - **User-Friendly Error Messages**: Raw API errors are normalized into clear explanations (e.g., "TikTok daily limit: Too many posts in 24h via API" instead of raw JSON errors)
-- **/errors Discord Command**: Shows all active platform failures with retry times, attempts remaining, and clear explanations
-- **Enhanced Notifications**: All error messages include retry timing for active failures or "Permanent failure - no more retries" for exhausted attempts
+- **/errors Discord Command**: Shows all active platform failures with retry times and clear explanations
+- **Enhanced Notifications**: All error messages include retry timing and "Will auto-reschedule for 24h later (infinite retries)" for posts reaching 5 attempts
 - **Per-Platform Tracking**: Individual platform failures are tracked in `platform_upload_attempts` table with attempt numbers, error reasons, and timestamps
+- **Scheduled-Time Respect**: Retry queue honors scheduled_at timestamps to ensure posts wait the full 24 hours before being retried
 
 **Folder Organization:**
 - Successful uploads → Videos moved to "Posted" subfolder
-- Permanent failures (5 attempts exhausted) → Videos moved to "Failed to Post" subfolder
-- Partial success → Videos kept in place for platform-specific retries, then moved when all platforms complete
+- Failed videos → Automatically rescheduled for 24h later (no permanent failures, no "Failed to Post" folder)
+- Partial success → Videos kept in place for platform-specific retries, then moved to "Posted" when all platforms complete
 
 **Platform-Specific Daily Limits:**
 - **TikTok**: 6 posts per account per 24h (prevents spam_risk errors)
