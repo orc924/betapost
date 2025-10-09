@@ -273,6 +273,59 @@ class AccountManager:
         
         return (True, None)
     
+    def get_next_available_slot(self, username: str, platform: str) -> Optional[datetime]:
+        """
+        Calculate when a platform will have an available slot in rolling 24h window.
+        
+        Logic:
+        - Query rolling_metrics for this account/platform
+        - Find oldest post in 24h window
+        - Return oldest_post_time + 24h + 5min buffer
+        
+        Args:
+            username: The account username
+            platform: The platform name (tiktok, youtube, etc.)
+        
+        Returns:
+            datetime: When the platform will have space (timezone-aware), or None if can post now
+        """
+        try:
+            with SessionLocal() as session:
+                account = session.query(Account).filter(Account.username == username).first()
+                
+                if not account:
+                    self.logger.error(f"Account {username} not found")
+                    return None
+                
+                platform_limit = PLATFORM_DAILY_LIMITS.get(platform)
+                if not platform_limit:
+                    return None
+                
+                now = datetime.now(self.ny_tz)
+                cutoff = now - timedelta(hours=24)
+                
+                oldest_post = session.query(RollingMetric).filter(
+                    RollingMetric.account_id == account.id,
+                    RollingMetric.platform == platform,
+                    RollingMetric.posted_at > cutoff
+                ).order_by(RollingMetric.posted_at.asc()).first()
+                
+                if not oldest_post:
+                    return None
+                
+                retry_time = oldest_post.posted_at + timedelta(hours=24, minutes=5)
+                
+                self.logger.info(
+                    f"Next available slot for {username}/{platform}: {retry_time.strftime('%Y-%m-%d %I:%M %p')} "
+                    f"(oldest post: {oldest_post.posted_at.strftime('%Y-%m-%d %I:%M %p')})"
+                )
+                
+                return retry_time
+                
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error calculating next available slot: {e}")
+            return None
+    
     def can_post(self, username: str, platform: Optional[str] = None) -> bool:
         """Check if account can post to platform (under KPI limit or unlimited)
         If platform=None, checks if ANY platform can post"""

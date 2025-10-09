@@ -281,6 +281,7 @@ class RetryManager:
                 PlatformUploadAttempt.platform,
                 PlatformUploadAttempt.attempt_number,
                 PlatformUploadAttempt.timestamp,
+                PlatformUploadAttempt.error_reason,
                 Account.username
             ).select_from(PlatformUploadAttempt).join(
                 latest_failed_attempts,
@@ -340,10 +341,34 @@ class RetryManager:
                         rescheduled_posts.add(post_key)
                     continue
                 
-                backoff_delay = RetryManager.calculate_backoff_delay(row.attempt_number)
-                next_retry = row.timestamp + backoff_delay
+                next_retry = None
                 
-                if next_retry <= current_time:
+                if row.error_reason and "Daily limit - rescheduled for" in row.error_reason:
+                    try:
+                        retry_time_str = row.error_reason.split("Daily limit - rescheduled for ")[1]
+                        from dateutil import parser
+                        next_retry = parser.isoparse(retry_time_str)
+                        
+                        if next_retry.tzinfo is None:
+                            import pytz
+                            next_retry = pytz.timezone('Asia/Bangkok').localize(next_retry)
+                        
+                        logger.debug(
+                            f"Found scheduled retry for {row.platform}: {next_retry} "
+                            f"(current: {current_time})"
+                        )
+                    except Exception as e:
+                        logger.warning(
+                            f"Failed to parse scheduled retry time from error_reason: {row.error_reason}. "
+                            f"Error: {e}. Using backoff delay instead."
+                        )
+                        backoff_delay = RetryManager.calculate_backoff_delay(row.attempt_number)
+                        next_retry = row.timestamp + backoff_delay
+                else:
+                    backoff_delay = RetryManager.calculate_backoff_delay(row.attempt_number)
+                    next_retry = row.timestamp + backoff_delay
+                
+                if next_retry and next_retry <= current_time:
                     results.append({
                         'account_id': str(row.account_id),
                         'username': row.username,
