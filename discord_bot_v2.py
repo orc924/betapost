@@ -22,7 +22,7 @@ from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
 from retry_manager import RetryManager
 from database import SessionLocal, ScheduledPost, Account, PlatformUploadAttempt
-from sqlalchemy import text, and_
+from sqlalchemy import text, and_, func
 
 
 class ScheduleView(View):
@@ -2310,11 +2310,51 @@ class AutoRepostBotV2(commands.Bot):
                         video_path
                     )
                     if not success:
-                        self.scheduling_queue.mark_as_failed(post_id, "Download failed")
+                        # Get current attempt count from database to calculate retry delay
+                        with SessionLocal() as session:
+                            # Check if this post has any upload attempts yet
+                            attempt_count = session.query(PlatformUploadAttempt).filter(
+                                PlatformUploadAttempt.scheduled_post_id == post_id
+                            ).count()
+                            
+                            # If no attempts yet, this is first download failure (attempt 1)
+                            # If attempts exist, increment from max attempt number
+                            if attempt_count == 0:
+                                current_attempt = 1
+                            else:
+                                max_attempt = session.query(func.max(PlatformUploadAttempt.attempt_number)).filter(
+                                    PlatformUploadAttempt.scheduled_post_id == post_id
+                                ).scalar() or 0
+                                current_attempt = max_attempt + 1
+                        
+                        # Calculate retry delay using same backoff as upload failures
+                        if current_attempt >= 5:
+                            # After 5 attempts, reschedule for 24 hours
+                            retry_delay_minutes = 24 * 60
+                            retry_str = "🔄 Will auto-reschedule for 24h later (infinite retries)"
+                        else:
+                            # Use exponential backoff
+                            backoff_delays = {
+                                1: 5,      # 5 minutes
+                                2: 15,     # 15 minutes
+                                3: 60,     # 1 hour
+                                4: 180,    # 3 hours
+                            }
+                            retry_delay_minutes = backoff_delays.get(current_attempt, 360)  # default 6 hours
+                            retry_str = f"🔄 Retry in {retry_delay_minutes} min (attempt {current_attempt})"
+                        
+                        # Reschedule for retry instead of marking as failed
+                        self.scheduling_queue.reschedule_for_retry(
+                            post_id, 
+                            retry_delay_minutes, 
+                            f"Download failed (attempt {current_attempt})"
+                        )
+                        
                         if self.notification_channel:
                             await self.notification_channel.send(
                                 f"❌ **Download failed for {username}**: {filename}\n"
-                                f"Reason: Could not download from Google Drive (file may be a Google Doc or deleted)"
+                                f"Reason: Could not download from Google Drive (file may be deleted)\n"
+                                f"{retry_str}"
                             )
                         continue
                     

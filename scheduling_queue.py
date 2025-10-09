@@ -6,7 +6,7 @@ Manages scheduled video posts with randomized time slots
 import os
 import logging
 from typing import Dict, List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import pytz
 import random
 import uuid as uuid_lib
@@ -920,6 +920,42 @@ class SchedulingQueue:
                 return False
         except SQLAlchemyError as e:
             self.logger.error(f"Error marking post as failed: {e}")
+            return False
+    
+    def reschedule_for_retry(self, post_id: str, delay_minutes: int, reason: str = None):
+        """
+        Reschedule a post for retry after a delay.
+        Used for download failures and other pre-upload errors.
+        
+        Args:
+            post_id: The scheduled post UUID
+            delay_minutes: Minutes to wait before retry
+            reason: Optional reason for rescheduling
+        """
+        try:
+            with SessionLocal() as session:
+                post = session.query(ScheduledPost).filter(
+                    ScheduledPost.id == post_id
+                ).first()
+                
+                if post:
+                    # Calculate new scheduled time
+                    new_time = datetime.now(timezone.utc) + timedelta(minutes=delay_minutes)
+                    
+                    # Reset to pending and update scheduled time
+                    post.status = 'pending'
+                    post.scheduled_at = new_time
+                    post.processing_started_at = None
+                    
+                    session.commit()
+                    self.logger.info(
+                        f"Rescheduled post {post_id} for retry in {delay_minutes} min. "
+                        f"Reason: {reason}"
+                    )
+                    return True
+                return False
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error rescheduling post for retry: {e}")
             return False
     
     def reset_stuck_processing_posts(self, timeout_minutes: int = 5) -> int:
