@@ -984,56 +984,128 @@ class SafeMultiPlatformUploader:
             
             for platform in platforms:
                 if platform not in _accumulated_skipped:
+                    # Check can_post_to_platform for ALL platforms (including TikTok/YouTube)
                     can_post, skip_reason = self.account_manager.can_post_to_platform(username, platform)
-                    if can_post:
-                        if self._can_post_to_platform(platform, username):
-                            allowed_platforms.append(platform)
+                    
+                    # For TikTok/YouTube: Bypass ONLY daily-limit check, respect other gates (including KPI)
+                    if platform in ['tiktok', 'youtube']:
+                        if not can_post and skip_reason:
+                            # Check if failure is ONLY due to daily limit
+                            if 'daily limit' in skip_reason.lower() or 'limit reached' in skip_reason.lower():
+                                self.logger.info(f"✅ {platform}: Bypassing daily limit check - will let API decide")
+                                # Still need to check KPI limit (account-level limit)
+                                if self._can_post_to_platform(platform, username):
+                                    allowed_platforms.append(platform)
+                                else:
+                                    # KPI limit reached - respect it
+                                    self.logger.warning(f"⚠️ Skipping {platform}: KPI limit reached")
+                                    newly_skipped.append(platform)
+                                    skip_reasons[platform] = "KPI posting limit reached"
+                            else:
+                                # Other failures (disabled, disconnected, etc.) should still skip
+                                self.logger.warning(f"⚠️ Skipping {platform}: {skip_reason}")
+                                newly_skipped.append(platform)
+                                skip_reasons[platform] = skip_reason
                         else:
-                            self.logger.info(f"Pre-upload check: Platform '{platform}' at KPI limit, skipping")
-                            newly_skipped.append(platform)
-                            skip_reasons[platform] = "KPI posting limit reached"
+                            # can_post is True, still check KPI limit (must respect account-level limits)
+                            if self._can_post_to_platform(platform, username):
+                                allowed_platforms.append(platform)
+                            else:
+                                # KPI limit reached - respect it
+                                self.logger.warning(f"⚠️ Skipping {platform}: KPI limit reached")
+                                newly_skipped.append(platform)
+                                skip_reasons[platform] = "KPI posting limit reached"
                     else:
-                        self.logger.warning(f"⚠️ Skipping {platform}: {skip_reason}")
-                        newly_skipped.append(platform)
-                        
-                        if skip_reason and "daily limit" in skip_reason.lower() and account_obj and drive_file_id:
-                            retry_time = self.account_manager.get_next_available_slot(username, platform)
+                        # Keep pre-upload checks for Instagram, X, Threads (more strict limits)
+                        if can_post:
+                            if self._can_post_to_platform(platform, username):
+                                allowed_platforms.append(platform)
+                            else:
+                                # KPI limit reached - schedule retry
+                                self.logger.info(f"Pre-upload check: Platform '{platform}' at KPI limit, skipping")
+                                newly_skipped.append(platform)
+                                
+                                # Get next available slot for retry scheduling
+                                if account_obj and drive_file_id:
+                                    retry_time = self.account_manager.get_next_available_slot(username, platform)
+                                    
+                                    if retry_time:
+                                        try:
+                                            with SessionLocal() as session:
+                                                existing_attempts = session.query(PlatformUploadAttempt).filter(
+                                                    PlatformUploadAttempt.account_id == account_obj.id,
+                                                    PlatformUploadAttempt.drive_file_id == drive_file_id,
+                                                    PlatformUploadAttempt.platform == platform
+                                                ).count()
+                                                
+                                                attempt_number = existing_attempts + 1
+                                                
+                                                platform_attempt = PlatformUploadAttempt(
+                                                    account_id=account_obj.id,
+                                                    scheduled_post_id=scheduled_post_id,
+                                                    drive_file_id=drive_file_id,
+                                                    filename=os.path.basename(video_path),
+                                                    upload_date=datetime.now(),
+                                                    platform=platform,
+                                                    attempt_number=attempt_number,
+                                                    timestamp=datetime.now(),
+                                                    success=False,
+                                                    error_reason=f"KPI limit - rescheduled for {retry_time.isoformat()}"
+                                                )
+                                                session.add(platform_attempt)
+                                                session.commit()
+                                                
+                                                skip_reasons[platform] = f"KPI limit reached - scheduled retry for {retry_time.strftime('%I:%M %p')}"
+                                                self.logger.info(f"📅 Scheduled retry for {platform}: {retry_time.strftime('%Y-%m-%d %I:%M %p')}")
+                                        except Exception as e:
+                                            self.logger.error(f"Failed to log retry schedule for {platform}: {e}")
+                                            skip_reasons[platform] = "KPI posting limit reached"
+                                    else:
+                                        skip_reasons[platform] = "KPI posting limit reached"
+                                else:
+                                    skip_reasons[platform] = "KPI posting limit reached"
+                        else:
+                            self.logger.warning(f"⚠️ Skipping {platform}: {skip_reason}")
+                            newly_skipped.append(platform)
                             
-                            if retry_time:
-                                try:
-                                    with SessionLocal() as session:
-                                        existing_attempts = session.query(PlatformUploadAttempt).filter(
-                                            PlatformUploadAttempt.account_id == account_obj.id,
-                                            PlatformUploadAttempt.drive_file_id == drive_file_id,
-                                            PlatformUploadAttempt.platform == platform
-                                        ).count()
-                                        
-                                        attempt_number = existing_attempts + 1
-                                        
-                                        platform_attempt = PlatformUploadAttempt(
-                                            account_id=account_obj.id,
-                                            scheduled_post_id=scheduled_post_id,
-                                            drive_file_id=drive_file_id,
-                                            filename=os.path.basename(video_path),
-                                            upload_date=datetime.now(),
-                                            platform=platform,
-                                            attempt_number=attempt_number,
-                                            timestamp=datetime.now(),
-                                            success=False,
-                                            error_reason=f"Daily limit - rescheduled for {retry_time.isoformat()}"
-                                        )
-                                        session.add(platform_attempt)
-                                        session.commit()
-                                        
-                                        skip_reasons[platform] = f"Daily limit reached - scheduled retry for {retry_time.strftime('%I:%M %p')}"
-                                        self.logger.info(f"📅 Scheduled retry for {platform}: {retry_time.strftime('%Y-%m-%d %I:%M %p')}")
-                                except Exception as e:
-                                    self.logger.error(f"Failed to log retry schedule for {platform}: {e}")
+                            if skip_reason and "daily limit" in skip_reason.lower() and account_obj and drive_file_id:
+                                retry_time = self.account_manager.get_next_available_slot(username, platform)
+                                
+                                if retry_time:
+                                    try:
+                                        with SessionLocal() as session:
+                                            existing_attempts = session.query(PlatformUploadAttempt).filter(
+                                                PlatformUploadAttempt.account_id == account_obj.id,
+                                                PlatformUploadAttempt.drive_file_id == drive_file_id,
+                                                PlatformUploadAttempt.platform == platform
+                                            ).count()
+                                            
+                                            attempt_number = existing_attempts + 1
+                                            
+                                            platform_attempt = PlatformUploadAttempt(
+                                                account_id=account_obj.id,
+                                                scheduled_post_id=scheduled_post_id,
+                                                drive_file_id=drive_file_id,
+                                                filename=os.path.basename(video_path),
+                                                upload_date=datetime.now(),
+                                                platform=platform,
+                                                attempt_number=attempt_number,
+                                                timestamp=datetime.now(),
+                                                success=False,
+                                                error_reason=f"Daily limit - rescheduled for {retry_time.isoformat()}"
+                                            )
+                                            session.add(platform_attempt)
+                                            session.commit()
+                                            
+                                            skip_reasons[platform] = f"Daily limit reached - scheduled retry for {retry_time.strftime('%I:%M %p')}"
+                                            self.logger.info(f"📅 Scheduled retry for {platform}: {retry_time.strftime('%Y-%m-%d %I:%M %p')}")
+                                    except Exception as e:
+                                        self.logger.error(f"Failed to log retry schedule for {platform}: {e}")
+                                        skip_reasons[platform] = skip_reason
+                                else:
                                     skip_reasons[platform] = skip_reason
                             else:
                                 skip_reasons[platform] = skip_reason
-                        else:
-                            skip_reasons[platform] = skip_reason
             
             skipped_platforms = _accumulated_skipped + newly_skipped
             
