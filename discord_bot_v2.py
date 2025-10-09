@@ -293,15 +293,82 @@ class AutoRepostBotV2(commands.Bot):
         
         return platform_times
     
-    def format_platform_status(self, platform_results: Dict, attempt_numbers: Dict = None) -> str:
-        """Format platform results with emojis and URLs
+    def get_platform_retry_time(self, scheduled_post_id: str, platform: str, username: str = None, skip_reasons: Dict = None) -> Optional[datetime]:
+        """Get retry time for a specific platform from platform_upload_attempts table or calculate it
+        
+        Args:
+            scheduled_post_id: UUID of the scheduled post
+            platform: Platform name
+            username: Account username (optional, used for calculating retry time)
+            skip_reasons: Dict of skip reasons (optional, used to detect daily limit skips)
+            
+        Returns:
+            Retry datetime if found, None otherwise
+        """
+        try:
+            db = SessionLocal()
+            try:
+                attempt = db.query(PlatformUploadAttempt).filter(
+                    and_(
+                        PlatformUploadAttempt.scheduled_post_id == scheduled_post_id,
+                        PlatformUploadAttempt.platform == platform,
+                        PlatformUploadAttempt.success == False
+                    )
+                ).order_by(PlatformUploadAttempt.attempt_number.desc()).first()
+                
+                if attempt and attempt.error_reason and "rescheduled for" in attempt.error_reason:
+                    try:
+                        # Parse ISO datetime from error_reason
+                        # Format: "Daily limit - rescheduled for 2025-10-09T12:41:19+00:00"
+                        retry_time_str = attempt.error_reason.split("rescheduled for ")[1]
+                        from dateutil import parser
+                        retry_time = parser.isoparse(retry_time_str)
+                        
+                        if retry_time.tzinfo is None:
+                            retry_time = self.bangkok_tz.localize(retry_time)
+                        
+                        return retry_time
+                    except Exception as e:
+                        self.logger.warning(f"Failed to parse retry time for {platform}: {e}")
+                        
+            finally:
+                db.close()
+            
+            # If no database record found but platform was skipped due to daily limit,
+            # calculate retry time using account_manager
+            if username and skip_reasons and platform in skip_reasons:
+                skip_reason = skip_reasons[platform]
+                if skip_reason and "daily limit" in skip_reason.lower():
+                    retry_time = self.account_manager.get_next_available_slot(username, platform)
+                    if retry_time:
+                        self.logger.info(f"Calculated retry time for {platform} from account_manager: {retry_time.strftime('%Y-%m-%d %I:%M %p')}")
+                        return retry_time
+                
+        except Exception as e:
+            self.logger.error(f"Error querying retry time for {platform}: {e}")
+            return None
+    
+    def format_platform_status(
+        self, 
+        platform_results: Dict, 
+        requested_platforms: List[str] = None,
+        scheduled_post_id: str = None,
+        skip_reasons: Dict = None,
+        attempt_numbers: Dict = None,
+        username: str = None
+    ) -> str:
+        """Format platform results with emojis, URLs, and retry times
         
         Args:
             platform_results: {platform: {success: bool, url: str, error: str}}
+            requested_platforms: List of ALL platforms that were requested (including skipped)
+            scheduled_post_id: UUID of scheduled post to query retry times
+            skip_reasons: {platform: skip_reason} for platforms skipped before upload
             attempt_numbers: {platform: attempt_number} for retry tracking
+            username: Account username (used to calculate retry times for skipped platforms)
             
         Returns:
-            Formatted string with emojis and platform status
+            Formatted string with emojis, platform status, and retry times
         """
         platform_emojis = {
             'tiktok': '🎵',
@@ -320,26 +387,54 @@ class AutoRepostBotV2(commands.Bot):
         
         status_lines = []
         
-        for platform, result in platform_results.items():
+        # Use requested_platforms if provided, otherwise fall back to platform_results keys
+        platforms_to_show = requested_platforms if requested_platforms else list(platform_results.keys())
+        
+        for platform in platforms_to_show:
             emoji = platform_emojis.get(platform, '📱')
             name = platform_names.get(platform, platform.title())
             
-            if result.get('success'):
+            # Check if platform has a result (was uploaded)
+            result = platform_results.get(platform)
+            
+            if result and result.get('success'):
+                # Platform uploaded successfully
                 url = result.get('url', '')
                 if url:
-                    status_lines.append(f"✅ **{name}** - {url}")
+                    status_lines.append(f"✅ **{name}** - Posted successfully - {url}")
                 else:
-                    status_lines.append(f"✅ **{name}**")
+                    status_lines.append(f"✅ **{name}** - Posted successfully")
             else:
-                error = result.get('error', 'Unknown error')
+                # Platform failed or was skipped
+                # Get retry time from platform_upload_attempts (or calculate if not found)
+                retry_time = None
+                if scheduled_post_id:
+                    retry_time = self.get_platform_retry_time(scheduled_post_id, platform, username, skip_reasons)
+                
+                # Determine error message
+                if skip_reasons and platform in skip_reasons:
+                    error = skip_reasons[platform]
+                elif result:
+                    error = result.get('error', 'Unknown error')
+                else:
+                    error = 'Skipped'
+                
+                # Format retry time
+                retry_str = ''
+                if retry_time:
+                    retry_ny = retry_time.astimezone(self.ny_tz)
+                    retry_bangkok = retry_time.astimezone(self.bangkok_tz)
+                    retry_str = f" - will retry at 🇺🇸 {retry_ny.strftime('%I:%M %p')} • 🇹🇭 {retry_bangkok.strftime('%I:%M %p')}"
+                
+                # Format based on attempt number
                 if attempt_numbers and platform in attempt_numbers:
                     attempt = attempt_numbers[platform]
                     if attempt >= 5:
-                        status_lines.append(f"❌ **{name}** - Failed after 5 attempts ({error})")
+                        status_lines.append(f"❌ **{name}** - Failed after 5 attempts ({error}){retry_str}")
                     else:
-                        status_lines.append(f"⏳ **{name}** - Retry attempt {attempt}/5 ({error})")
+                        status_lines.append(f"⏳ **{name}** - {error}{retry_str}")
                 else:
-                    status_lines.append(f"❌ **{name}** - {error}")
+                    status_lines.append(f"❌ **{name}** - {error}{retry_str}")
         
         return '\n'.join(status_lines)
     
@@ -2527,7 +2622,14 @@ class AutoRepostBotV2(commands.Bot):
                         
                         if self.notification_channel:
                             platform_results = result.get('platform_results', {})
-                            platform_status = self.format_platform_status(platform_results)
+                            skip_reasons = result.get('skip_reasons', {})
+                            platform_status = self.format_platform_status(
+                                platform_results,
+                                requested_platforms=requested_platforms,
+                                scheduled_post_id=post_id,
+                                skip_reasons=skip_reasons,
+                                username=username
+                            )
                             
                             await self.notification_channel.send(
                                 f"✅ **Video Posted Successfully!**\n"
@@ -2565,7 +2667,14 @@ class AutoRepostBotV2(commands.Bot):
                         
                         if self.notification_channel:
                             platform_results = result.get('platform_results', {})
-                            platform_status = self.format_platform_status(platform_results)
+                            skip_reasons = result.get('skip_reasons', {})
+                            platform_status = self.format_platform_status(
+                                platform_results,
+                                requested_platforms=requested_platforms,
+                                scheduled_post_id=post_id,
+                                skip_reasons=skip_reasons,
+                                username=username
+                            )
                             
                             await self.notification_channel.send(
                                 f"⚠️ **Partial Upload Success**\n"
@@ -2581,7 +2690,14 @@ class AutoRepostBotV2(commands.Bot):
                         
                         if self.notification_channel:
                             platform_results = result.get('platform_results', {})
-                            platform_status = self.format_platform_status(platform_results)
+                            skip_reasons = result.get('skip_reasons', {})
+                            platform_status = self.format_platform_status(
+                                platform_results,
+                                requested_platforms=requested_platforms,
+                                scheduled_post_id=post_id,
+                                skip_reasons=skip_reasons,
+                                username=username
+                            )
                             
                             await self.notification_channel.send(
                                 f"❌ **Upload Failed**\n"
@@ -2593,11 +2709,32 @@ class AutoRepostBotV2(commands.Bot):
                     elif not successful_platforms and not failed_platforms:
                         error_msg = result.get('error', 'Unknown error')
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)
+                        
                         if self.notification_channel:
-                            await self.notification_channel.send(
-                                f"❌ **Upload failed for {username}**: {filename}\n"
-                                f"Reason: {error_msg}"
-                            )
+                            # Check if this is an auto_skipped case (all platforms skipped before upload)
+                            if result.get('auto_skipped') or result.get('skip_reasons'):
+                                platform_results = result.get('platform_results', {})
+                                skip_reasons = result.get('skip_reasons', {})
+                                platform_status = self.format_platform_status(
+                                    platform_results,
+                                    requested_platforms=requested_platforms,
+                                    scheduled_post_id=post_id,
+                                    skip_reasons=skip_reasons,
+                                    username=username
+                                )
+                                
+                                await self.notification_channel.send(
+                                    f"⏭️ **Upload Skipped**\n"
+                                    f"📹 Filename: {filename}\n"
+                                    f"👤 Account: {username}\n\n"
+                                    f"{platform_status}\n\n"
+                                    f"🔄 Will retry when slots are available"
+                                )
+                            else:
+                                await self.notification_channel.send(
+                                    f"❌ **Upload failed for {username}**: {filename}\n"
+                                    f"Reason: {error_msg}"
+                                )
                     
                     try:
                         os.remove(video_path)
