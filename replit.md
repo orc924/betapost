@@ -62,13 +62,14 @@ The system includes comprehensive error tracking with user-friendly explanations
 - Failed videos → Automatically rescheduled for 24h later (no permanent failures, no "Failed to Post" folder)
 - Partial success → Videos kept in place for platform-specific retries, then moved to "Posted" when all platforms complete
 
-**Platform-Specific Daily Limits:**
+**Platform-Specific Daily Limits with Smart Rescheduling:**
 - **TikTok**: 6 posts per account per 24h (prevents spam_risk errors)
 - **YouTube**: 6 posts per account per 24h (prevents quota exceeded errors)
 - **Instagram/X/Threads**: 15 posts per account per 24h
 - Limits enforced at both scheduling time and upload time
-- Posts continue to available platforms when one platform hits limit
-- Clear skip reasons logged for platforms at limit
+- **Smart Retry Scheduling**: When a platform hits its daily limit, the system calculates the exact time when the rolling 24h window will have space (based on when the oldest post drops off) and schedules a retry for that specific time
+- Posts continue to available platforms when one platform hits limit, with limited platforms automatically rescheduled
+- Clear skip reasons logged for platforms at limit with retry time displayed (e.g., "Daily limit reached - scheduled retry for 11:09 AM")
 
 **Auto-Recovery System:**
 - Detects stuck posts (pending >10 minutes) on bot startup
