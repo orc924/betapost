@@ -213,6 +213,57 @@ class ScheduleView(View):
                 await interaction.followup.send(chunk)
 
 
+class ConfirmRemoveCTAView(View):
+    """View with confirmation button for removing CTA"""
+    
+    def __init__(self, username: str, bot_instance):
+        super().__init__(timeout=60)
+        self.username = username
+        self.bot_instance = bot_instance
+        self.confirmed = False
+    
+    @discord.ui.button(label="Confirm Remove CTA", style=discord.ButtonStyle.danger, emoji="⚠️")
+    async def confirm_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        """Handle confirmation button click"""
+        await interaction.response.defer()
+        
+        try:
+            db = SessionLocal()
+            try:
+                account = db.query(Account).filter(Account.username == self.username).first()
+                if not account:
+                    await interaction.followup.send(f"❌ Account **{self.username}** not found!")
+                    return
+                
+                account.caption_cta = None
+                db.commit()
+                
+                embed = discord.Embed(
+                    title="✅ CTA Removed",
+                    description=f"Removed CTA for **{self.username}**",
+                    color=discord.Color.green()
+                )
+                embed.add_field(name="Account", value=self.username, inline=False)
+                embed.add_field(name="Status", value="CTA cleared - captions will no longer include custom CTA", inline=False)
+                
+                await interaction.followup.send(embed=embed)
+                self.confirmed = True
+                
+                self.bot_instance.logger.info(f"CTA removed for {self.username}")
+                
+            finally:
+                db.close()
+        except Exception as e:
+            self.bot_instance.logger.error(f"Error removing CTA: {e}")
+            await interaction.followup.send(f"❌ Error removing CTA: {str(e)}")
+    
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, emoji="❌")
+    async def cancel_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        """Handle cancel button click"""
+        await interaction.response.send_message("❌ CTA removal cancelled", ephemeral=True)
+        self.stop()
+
+
 class AutoRepostBotV2(commands.Bot):
     """Multi-account Discord bot with scheduling"""
     
@@ -2105,6 +2156,156 @@ class AutoRepostBotV2(commands.Bot):
                 embed.add_field(name="Note", value="All accounts now use their actually connected platforms", inline=False)
                 
                 await interaction.followup.send(embed=embed)
+        
+        @self.tree.command(name="set_cta", description="Set custom CTA message for AI-generated captions")
+        @app_commands.describe(
+            username="Account username",
+            cta_message="CTA message to append to captions (e.g., 'Comment AI for the link!')"
+        )
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def set_cta(interaction: discord.Interaction, username: str, cta_message: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                db = SessionLocal()
+                try:
+                    account = db.query(Account).filter(Account.username == username).first()
+                    if not account:
+                        await interaction.followup.send(f"❌ Account **{username}** not found!")
+                        return
+                    
+                    account.caption_cta = cta_message
+                    db.commit()
+                    
+                    embed = discord.Embed(
+                        title="✅ CTA Set Successfully",
+                        description=f"Updated CTA for **{username}**",
+                        color=discord.Color.green()
+                    )
+                    embed.add_field(name="Account", value=username, inline=False)
+                    embed.add_field(name="CTA Message", value=cta_message, inline=False)
+                    embed.add_field(
+                        name="Preview",
+                        value=f"```\nYour AI caption will appear here...\n\n{cta_message}\n```",
+                        inline=False
+                    )
+                    embed.add_field(
+                        name="Note",
+                        value="This CTA will be appended to all future AI-generated captions for this account",
+                        inline=False
+                    )
+                    
+                    await interaction.followup.send(embed=embed)
+                    self.logger.info(f"CTA set for {username}: {cta_message}")
+                    
+                finally:
+                    db.close()
+            except Exception as e:
+                self.logger.error(f"Error setting CTA: {e}")
+                await interaction.followup.send(f"❌ Error setting CTA: {str(e)}")
+        
+        @self.tree.command(name="view_cta", description="View current CTA message for an account")
+        @app_commands.describe(username="Account username")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def view_cta(interaction: discord.Interaction, username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                db = SessionLocal()
+                try:
+                    account = db.query(Account).filter(Account.username == username).first()
+                    if not account:
+                        await interaction.followup.send(f"❌ Account **{username}** not found!")
+                        return
+                    
+                    if account.caption_cta:
+                        embed = discord.Embed(
+                            title=f"📋 CTA for {username}",
+                            description="Current call-to-action message",
+                            color=discord.Color.blue()
+                        )
+                        embed.add_field(name="Account", value=username, inline=False)
+                        embed.add_field(name="CTA Message", value=account.caption_cta, inline=False)
+                        embed.add_field(
+                            name="Preview",
+                            value=f"```\nYour AI caption will appear here...\n\n{account.caption_cta}\n```",
+                            inline=False
+                        )
+                    else:
+                        embed = discord.Embed(
+                            title=f"📋 CTA for {username}",
+                            description="No CTA configured",
+                            color=discord.Color.orange()
+                        )
+                        embed.add_field(name="Account", value=username, inline=False)
+                        embed.add_field(name="Status", value="❌ No CTA set", inline=False)
+                        embed.add_field(
+                            name="Set CTA",
+                            value=f"Use `/set_cta username:{username} cta_message:Your message here`",
+                            inline=False
+                        )
+                    
+                    await interaction.followup.send(embed=embed)
+                    
+                finally:
+                    db.close()
+            except Exception as e:
+                self.logger.error(f"Error viewing CTA: {e}")
+                await interaction.followup.send(f"❌ Error viewing CTA: {str(e)}")
+        
+        @self.tree.command(name="remove_cta", description="Remove CTA message for an account")
+        @app_commands.describe(username="Account username")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def remove_cta(interaction: discord.Interaction, username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                db = SessionLocal()
+                try:
+                    account = db.query(Account).filter(Account.username == username).first()
+                    if not account:
+                        await interaction.followup.send(f"❌ Account **{username}** not found!")
+                        return
+                    
+                    if not account.caption_cta:
+                        await interaction.followup.send(f"ℹ️ **{username}** has no CTA configured")
+                        return
+                    
+                    current_cta = account.caption_cta
+                    
+                    embed = discord.Embed(
+                        title="⚠️ Confirm CTA Removal",
+                        description=f"Are you sure you want to remove the CTA for **{username}**?",
+                        color=discord.Color.orange()
+                    )
+                    embed.add_field(name="Account", value=username, inline=False)
+                    embed.add_field(name="Current CTA", value=current_cta, inline=False)
+                    embed.add_field(
+                        name="Warning",
+                        value="This will remove the CTA from all future captions",
+                        inline=False
+                    )
+                    
+                    view = ConfirmRemoveCTAView(username, self)
+                    await interaction.followup.send(embed=embed, view=view)
+                    
+                finally:
+                    db.close()
+            except Exception as e:
+                self.logger.error(f"Error removing CTA: {e}")
+                await interaction.followup.send(f"❌ Error removing CTA: {str(e)}")
         
         await self.tree.sync()
         self.logger.info("Slash commands synced with Discord")
