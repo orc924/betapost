@@ -13,6 +13,7 @@ import uuid as uuid_lib
 from account_manager import AccountManager
 from database import SessionLocal, ScheduledPost, PostingHistory, Account
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import text
 
 
 class SchedulingQueue:
@@ -829,22 +830,53 @@ class SchedulingQueue:
     def mark_as_processing(self, post_id: str):
         """Mark a scheduled post as currently being processed
         
-        This prevents race conditions where multiple scheduler iterations
-        pick up the same post if processing takes longer than the loop interval.
+        ATOMIC WINNER-SELECTION: Uses a single atomic UPDATE query that only
+        one worker can win, preventing race conditions and duplicate uploads.
         """
         try:
             with SessionLocal() as session:
-                post = session.query(ScheduledPost).filter(
-                    ScheduledPost.id == post_id
+                # ATOMIC UPDATE: Only one worker can successfully update from 'pending' to 'processing'
+                # This guarantees exactly one winner even with concurrent workers
+                result = session.execute(
+                    text("""
+                        UPDATE scheduled_posts 
+                        SET status = 'processing', 
+                            processing_started_at = :now
+                        WHERE id = :post_id 
+                        AND status = 'pending'
+                        RETURNING id, drive_file_id, account_id, filename
+                    """),
+                    {'post_id': post_id, 'now': datetime.now(timezone.utc)}
+                )
+                session.commit()
+                
+                row = result.fetchone()
+                if not row:
+                    # Another worker already marked it or post doesn't exist
+                    return False
+                
+                # We won! Check if this video was already posted (cleanup duplicate schedule entries)
+                duplicate_in_history = session.query(PostingHistory).filter(
+                    PostingHistory.drive_file_id == row.drive_file_id,
+                    PostingHistory.account_id == row.account_id,
+                    PostingHistory.success == True
                 ).first()
                 
-                if post:
-                    post.status = 'processing'
-                    post.processing_started_at = datetime.now(self.ny_tz)
+                if duplicate_in_history:
+                    # This video was already posted - delete the schedule entry
+                    posted_date = duplicate_in_history.timestamp.strftime('%Y-%m-%d %I:%M %p')
+                    self.logger.warning(
+                        f"🚫 Duplicate detected: {row.filename} already posted on {posted_date}. Cancelling."
+                    )
+                    session.execute(
+                        text("DELETE FROM scheduled_posts WHERE id = :post_id"),
+                        {'post_id': post_id}
+                    )
                     session.commit()
-                    self.logger.info(f"Marked post {post_id} as processing")
-                    return True
-                return False
+                    return False
+                
+                self.logger.info(f"Marked post {post_id} as processing")
+                return True
         except SQLAlchemyError as e:
             self.logger.error(f"Error marking post as processing: {e}")
             return False

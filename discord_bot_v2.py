@@ -22,7 +22,7 @@ from safe_uploader import SafeMultiPlatformUploader
 from account_manager import AccountManager
 from scheduling_queue import SchedulingQueue
 from retry_manager import RetryManager
-from database import SessionLocal, ScheduledPost, Account, PlatformUploadAttempt
+from database import SessionLocal, ScheduledPost, Account, PlatformUploadAttempt, PostingHistory
 from sqlalchemy import text, and_, func
 
 
@@ -2836,6 +2836,26 @@ class AutoRepostBotV2(commands.Bot):
                         account = self.account_manager.get_account(username)
                         post_platforms = account.get('platforms', []) if account else []
                     
+                    # FINAL DUPLICATE CHECK - Right before upload
+                    # This is the bulletproof layer that prevents ANY duplicate from uploading
+                    # Even if duplicate schedule entries slip through, they won't upload
+                    with SessionLocal() as db:
+                        account_obj = db.query(Account).filter(Account.username == username).first()
+                        if account_obj:
+                            already_posted = db.query(PostingHistory).filter(
+                                PostingHistory.drive_file_id == file_id,
+                                PostingHistory.account_id == account_obj.id,
+                                PostingHistory.success == True
+                            ).first()
+                            
+                            if already_posted:
+                                self.logger.warning(
+                                    f"🚫 FINAL CHECK - Skipping {filename}: Already posted successfully on {already_posted.timestamp}"
+                                )
+                                # Mark as posted in schedule to prevent retry
+                                self.scheduling_queue.mark_as_posted(post_id)
+                                continue  # Skip to next post
+                    
                     result = await loop.run_in_executor(
                         self.executor,
                         self.uploader.upload_video,
@@ -2855,6 +2875,35 @@ class AutoRepostBotV2(commands.Bot):
                         self.scheduling_queue.mark_as_posted(post_id)
                         self.account_manager.record_post(username, successful_platforms)
                         self.logger.info(f"✅ All platforms successful for {filename}: {successful_platforms}")
+                        
+                        # LAYER 2: Auto-cleanup duplicate schedule entries after successful upload
+                        try:
+                            db_cleanup = SessionLocal()
+                            try:
+                                # Find account ID for this username
+                                account = db_cleanup.query(Account).filter(Account.username == username).first()
+                                if account:
+                                    # Query for other pending entries with same drive_file_id + account_id
+                                    duplicate_schedules = db_cleanup.query(ScheduledPost).filter(
+                                        ScheduledPost.drive_file_id == file_id,
+                                        ScheduledPost.account_id == account.id,
+                                        ScheduledPost.status == 'pending',
+                                        ScheduledPost.id != post_id  # Exclude the current post we just marked as posted
+                                    ).all()
+                                    
+                                    if duplicate_schedules:
+                                        for dup_post in duplicate_schedules:
+                                            self.logger.warning(
+                                                f"🧹 LAYER 2 - Removed duplicate pending entry for {dup_post.filename} "
+                                                f"(account: {username}, file_id: {file_id})"
+                                            )
+                                            db_cleanup.delete(dup_post)
+                                        db_cleanup.commit()
+                                        self.logger.info(f"🧹 LAYER 2 - Cleaned up {len(duplicate_schedules)} duplicate schedule entries")
+                            finally:
+                                db_cleanup.close()
+                        except Exception as cleanup_err:
+                            self.logger.error(f"Error in Layer 2 duplicate cleanup: {cleanup_err}")
                         
                         if self.notification_channel:
                             platform_results = result.get('platform_results', {})
@@ -2994,6 +3043,74 @@ class AutoRepostBotV2(commands.Bot):
         """Wait until bot is ready"""
         await self.wait_until_ready()
     
+    @tasks.loop(minutes=15)
+    async def cleanup_duplicate_schedules(self):
+        """LAYER 3: Periodic cleanup task to remove duplicate schedule entries
+        
+        Runs every 15 minutes to find and delete scheduled_posts entries (status='pending')
+        where the same drive_file_id + account_id already exists in posting_history with success=true.
+        
+        This is a safety net to catch any duplicates that slipped through Layers 1 and 2.
+        """
+        try:
+            db = SessionLocal()
+            try:
+                # Find all pending scheduled posts
+                pending_posts = db.query(ScheduledPost).filter(
+                    ScheduledPost.status == 'pending'
+                ).all()
+                
+                duplicates_found = 0
+                duplicates_removed = []
+                
+                for post in pending_posts:
+                    # Check if this video was already successfully posted
+                    history_entry = db.query(PostingHistory).filter(
+                        PostingHistory.drive_file_id == post.drive_file_id,
+                        PostingHistory.account_id == post.account_id,
+                        PostingHistory.success == True
+                    ).first()
+                    
+                    if history_entry:
+                        # Found a duplicate - this scheduled post is for a video already posted
+                        duplicates_found += 1
+                        posted_date = history_entry.timestamp.strftime('%Y-%m-%d %I:%M %p')
+                        
+                        duplicates_removed.append({
+                            'filename': post.filename,
+                            'username': post.account.username,
+                            'posted_date': posted_date
+                        })
+                        
+                        # Delete the duplicate scheduled post
+                        db.delete(post)
+                
+                # Commit all deletions
+                if duplicates_found > 0:
+                    db.commit()
+                    self.logger.warning(
+                        f"🧹 LAYER 3 - Periodic cleanup found and removed {duplicates_found} duplicate schedule entries"
+                    )
+                    
+                    # Log details of each duplicate removed
+                    for dup in duplicates_removed:
+                        self.logger.info(
+                            f"🧹 LAYER 3 - Removed duplicate: {dup['filename']} for {dup['username']} "
+                            f"(already posted on {dup['posted_date']})"
+                        )
+                else:
+                    self.logger.debug("🧹 LAYER 3 - Periodic cleanup: No duplicates found")
+                    
+            finally:
+                db.close()
+        except Exception as e:
+            self.logger.error(f"Error in Layer 3 periodic duplicate cleanup: {e}")
+    
+    @cleanup_duplicate_schedules.before_loop
+    async def before_cleanup_duplicate_schedules(self):
+        """Wait until bot is ready before starting cleanup task"""
+        await self.wait_until_ready()
+    
     async def on_ready(self):
         """Called when bot is ready"""
         self.logger.info(f'Bot logged in as {self.user.name}')
@@ -3014,6 +3131,12 @@ class AutoRepostBotV2(commands.Bot):
         
         if not self.scheduler_loop.is_running():
             self.scheduler_loop.start()
+        
+        # Start Layer 3 periodic duplicate cleanup task
+        if not self.cleanup_duplicate_schedules.is_running():
+            self.cleanup_duplicate_schedules.start()
+            self.logger.info("🧹 Started Layer 3 periodic duplicate cleanup (runs every 15 minutes)")
+            print(f'🧹 Layer 3 duplicate cleanup task started (runs every 15 minutes)')
         
         print(f'📡 Syncing slash commands to {len(self.guilds)} guild(s)...')
         self.logger.info(f"Attempting guild sync for {len(self.guilds)} guilds")
