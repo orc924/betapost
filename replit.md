@@ -64,13 +64,12 @@ The system includes comprehensive error tracking with user-friendly explanations
 - Partial success → Videos kept in place for platform-specific retries, then moved to "Posted" when all platforms complete
 
 **Platform-Specific Daily Limits with Smart Rescheduling:**
-- **TikTok**: 6 posts per account per 24h (prevents spam_risk errors)
-- **YouTube**: 6 posts per account per 24h (prevents quota exceeded errors)
-- **Instagram/X/Threads**: 15 posts per account per 24h
-- Limits enforced at both scheduling time and upload time
+- **TikTok/YouTube**: Rolling 24h daily limit check bypassed at upload time - system attempts upload and lets the platform API decide the actual limit. This allows 10+ posts if the platform permits it. Account-level KPI limits (default 10 posts) are still enforced.
+- **Instagram/X/Threads**: Strict pre-upload limit enforcement (15 posts per account per 24h) with retry scheduling
 - **Smart Retry Scheduling**: When a platform hits its daily limit, the system calculates the exact time when the rolling 24h window will have space (based on when the oldest post drops off) and schedules a retry for that specific time
 - Posts continue to available platforms when one platform hits limit, with limited platforms automatically rescheduled
 - Clear skip reasons logged for platforms at limit with retry time displayed (e.g., "Daily limit reached - scheduled retry for 11:09 AM")
+- Design choice: TikTok/YouTube bypass daily limits based on user's successful experience with 10+ posts, but KPI limits prevent excessive API usage
 
 **Auto-Recovery System:**
 - Detects stuck posts (pending >10 minutes) on bot startup
