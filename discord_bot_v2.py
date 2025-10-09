@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 from datetime import datetime
 import pytz
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 
 from google_drive_monitor import GoogleDriveMonitor
 from ai_caption_generator import AICaptionGenerator
@@ -401,7 +402,9 @@ class AutoRepostBotV2(commands.Bot):
                 # Platform uploaded successfully
                 url = result.get('url', '')
                 if url:
-                    status_lines.append(f"✅ **{name}** - Posted successfully - {url}")
+                    # URL-encode emojis but preserve existing percent-encoding
+                    encoded_url = quote(url, safe=':/?#[]@!$&\'()*+,;=%')
+                    status_lines.append(f"✅ **{name}** - Posted successfully - {encoded_url}")
                 else:
                     status_lines.append(f"✅ **{name}** - Posted successfully")
             else:
