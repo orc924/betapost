@@ -28,12 +28,13 @@ from sqlalchemy import text, and_, func
 class ScheduleView(View):
     """View with buttons to see full schedule and copy it"""
     
-    def __init__(self, posts: List[Dict], username: str, ny_tz, bangkok_tz):
+    def __init__(self, posts: List[Dict], username: str, ny_tz, bangkok_tz, bot_instance=None):
         super().__init__(timeout=300)  # 5 minute timeout
         self.posts = sorted(posts, key=lambda p: p['scheduled_at'])
         self.username = username
         self.ny_tz = ny_tz
         self.bangkok_tz = bangkok_tz
+        self.bot_instance = bot_instance
         self.current_page = 0
         self.items_per_page = 15
     
@@ -53,23 +54,65 @@ class ScheduleView(View):
         for i, post in enumerate(page_posts, start_idx + 1):
             scheduled_time = datetime.fromisoformat(post['scheduled_at'])
             bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
+            ny_time = scheduled_time.astimezone(self.ny_tz)
             filename = post['filename']
             
-            ny_str = scheduled_time.strftime('%I:%M %p (%b %d)')
+            ny_str = ny_time.strftime('%I:%M %p (%b %d)')
             bangkok_str = bangkok_time.strftime('%I:%M %p (%b %d)')
             
             # Get platforms with emojis
             platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
             platform_names = {'tiktok': 'TikTok', 'youtube': 'YouTube', 'instagram': 'Instagram', 'x': 'X', 'threads': 'Threads'}
             platforms = post.get('platforms', [])
-            if platforms:
-                platform_str = ' • '.join([f"{platform_emojis.get(p, '📱')} {platform_names.get(p, p.title())}" for p in platforms])
+            
+            # Get platform-specific retry times if bot instance is available
+            scheduled_post_id = post.get('id')
+            platform_times = {}
+            if self.bot_instance and scheduled_post_id and platforms:
+                platform_times = self.bot_instance.get_platform_specific_times(scheduled_post_id, platforms)
+            
+            # Build platform display with individual times
+            platform_time_parts = []
+            has_different_times = False
+            
+            if platforms and platform_times:
+                for p in platforms:
+                    emoji = platform_emojis.get(p, '📱')
+                    name = platform_names.get(p, p.title())
+                    
+                    platform_time = platform_times.get(p)
+                    if platform_time:
+                        has_different_times = True
+                        platform_ny = platform_time.astimezone(self.ny_tz)
+                        platform_bangkok = platform_time.astimezone(self.bangkok_tz)
+                        ny_time_str = platform_ny.strftime('%I:%M %p')
+                        bangkok_time_str = platform_bangkok.strftime('%I:%M %p')
+                        platform_time_parts.append(f"{emoji} {name} (🇺🇸 {ny_time_str} • 🇹🇭 {bangkok_time_str})")
+                    else:
+                        platform_ny = scheduled_time.astimezone(self.ny_tz)
+                        platform_bangkok = scheduled_time.astimezone(self.bangkok_tz)
+                        ny_time_str = platform_ny.strftime('%I:%M %p')
+                        bangkok_time_str = platform_bangkok.strftime('%I:%M %p')
+                        platform_time_parts.append(f"{emoji} {name} (🇺🇸 {ny_time_str} • 🇹🇭 {bangkok_time_str})")
+            elif platforms:
+                platform_time_parts = [f"{platform_emojis.get(p, '📱')} {platform_names.get(p, p.title())}" for p in platforms]
             else:
-                platform_str = "📱 All Platforms"
+                platform_time_parts = ["📱 All Platforms"]
+            
+            platform_str = ' • '.join(platform_time_parts)
+            
+            # Build value
+            if has_different_times:
+                value = (
+                    f"**Main:** 🇺🇸 {ny_str} • 🇹🇭 {bangkok_str}\n"
+                    f"**Platforms:** {platform_str}"
+                )
+            else:
+                value = f"{platform_str}\n🇺🇸 {ny_str} • 🇹🇭 {bangkok_str}"
             
             embed.add_field(
                 name=f"#{i} {filename}",
-                value=f"{platform_str}\n🇺🇸 {ny_str} • 🇹🇭 {bangkok_str}",
+                value=value,
                 inline=False
             )
         
@@ -190,7 +233,7 @@ class AutoRepostBotV2(commands.Bot):
         self.monitoring_active = False
         self.notification_channel = None
         self.allowed_channel_id = 1424354176884015104
-        self.ny_tz = pytz.timezone('Asia/Bangkok')
+        self.ny_tz = pytz.timezone('America/New_York')
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
         self.logger = logging.getLogger('AutoRepostBotV2')
@@ -199,6 +242,56 @@ class AutoRepostBotV2(commands.Bot):
         # Cache for fast autocomplete (updated every 60s)
         self._accounts_cache = []
         self._accounts_cache_time = 0
+    
+    def get_platform_specific_times(self, scheduled_post_id: str, platforms: List[str]) -> Dict[str, Optional[datetime]]:
+        """Get platform-specific retry times from platform_upload_attempts table
+        
+        Args:
+            scheduled_post_id: UUID of the scheduled post
+            platforms: List of platform names
+            
+        Returns:
+            Dict mapping platform -> retry_time (datetime or None if no retry scheduled)
+        """
+        platform_times = {}
+        
+        try:
+            db = SessionLocal()
+            try:
+                for platform in platforms:
+                    attempts = db.query(PlatformUploadAttempt).filter(
+                        and_(
+                            PlatformUploadAttempt.scheduled_post_id == scheduled_post_id,
+                            PlatformUploadAttempt.platform == platform,
+                            PlatformUploadAttempt.success == False
+                        )
+                    ).order_by(PlatformUploadAttempt.attempt_number.desc()).first()
+                    
+                    if attempts and attempts.error_reason and "Daily limit - rescheduled for" in attempts.error_reason:
+                        try:
+                            retry_time_str = attempts.error_reason.split("Daily limit - rescheduled for ")[1]
+                            from dateutil import parser
+                            retry_time = parser.isoparse(retry_time_str)
+                            
+                            if retry_time.tzinfo is None:
+                                retry_time = self.bangkok_tz.localize(retry_time)
+                            
+                            platform_times[platform] = retry_time
+                        except Exception as e:
+                            self.logger.warning(f"Failed to parse retry time for {platform}: {e}")
+                            platform_times[platform] = None
+                    else:
+                        platform_times[platform] = None
+                        
+            finally:
+                db.close()
+                
+        except Exception as e:
+            self.logger.error(f"Error querying platform-specific times: {e}")
+            for platform in platforms:
+                platform_times[platform] = None
+        
+        return platform_times
     
     def format_platform_status(self, platform_results: Dict, attempt_numbers: Dict = None) -> str:
         """Format platform results with emojis and URLs
@@ -1456,14 +1549,55 @@ class AutoRepostBotV2(commands.Bot):
                     platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
                     platform_names = {'tiktok': 'TikTok', 'youtube': 'YouTube', 'instagram': 'Instagram', 'x': 'X', 'threads': 'Threads'}
                     platforms = post.get('platforms', [])
-                    if platforms:
-                        platform_str = ' • '.join([f"{platform_emojis.get(p, '📱')} {platform_names.get(p, p.title())}" for p in platforms])
+                    
+                    # Get platform-specific retry times
+                    scheduled_post_id = post.get('id')
+                    platform_times = {}
+                    if scheduled_post_id and platforms:
+                        platform_times = self.get_platform_specific_times(scheduled_post_id, platforms)
+                    
+                    # Build platform display with individual times
+                    platform_time_parts = []
+                    has_different_times = False
+                    
+                    if platforms and platform_times:
+                        for p in platforms:
+                            emoji = platform_emojis.get(p, '📱')
+                            name = platform_names.get(p, p.title())
+                            
+                            # Use platform-specific retry time if available, otherwise use main scheduled time
+                            platform_time = platform_times.get(p)
+                            if platform_time:
+                                has_different_times = True
+                                platform_ny = platform_time.astimezone(self.ny_tz)
+                                platform_bangkok = platform_time.astimezone(self.bangkok_tz)
+                                ny_time_str = platform_ny.strftime('%I:%M %p')
+                                bangkok_time_str = platform_bangkok.strftime('%I:%M %p')
+                                platform_time_parts.append(f"{emoji} {name} (🇺🇸 {ny_time_str} • 🇹🇭 {bangkok_time_str})")
+                            else:
+                                platform_ny = scheduled_time.astimezone(self.ny_tz)
+                                platform_bangkok = scheduled_time.astimezone(self.bangkok_tz)
+                                ny_time_str = platform_ny.strftime('%I:%M %p')
+                                bangkok_time_str = platform_bangkok.strftime('%I:%M %p')
+                                platform_time_parts.append(f"{emoji} {name} (🇺🇸 {ny_time_str} • 🇹🇭 {bangkok_time_str})")
                     else:
-                        platform_str = "📱 All Platforms"
+                        # Fallback if no platforms specified
+                        platform_time_parts = ["📱 All Platforms"]
+                    
+                    platform_str = ' • '.join(platform_time_parts)
+                    
+                    # Build value with main time and platform-specific times
+                    if has_different_times:
+                        value = (
+                            f"**Main Schedule:** 🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})\n"
+                            f"**Platform Times:** {platform_str}"
+                        )
+                    else:
+                        value = f"{platform_str}\n🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})"
                     
                     embed.add_field(
                         name=f"#{i} {post['filename'][:40]}",
-                        value=f"{platform_str}\n🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})",
+                        value=value,
                         inline=False
                     )
                 
@@ -1471,7 +1605,7 @@ class AutoRepostBotV2(commands.Bot):
                     embed.add_field(name="...", value=f"And {len(posts) - 10} more", inline=False)
                 
                 # Always add buttons to view full schedule and copy
-                view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz)
+                view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz, self)
                 await interaction.followup.send(embed=embed, view=view)
             else:
                 all_posts = self.scheduling_queue.get_pending_posts()
