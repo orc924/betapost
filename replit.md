@@ -19,7 +19,7 @@ The system employs an event-driven monitoring pattern with scheduled polling, pr
 1.  **Google Drive Monitor**: Detects and downloads new video files from monitored Google Drive folders, including recursive subfolder scanning. It excludes "Posted" folders and moves successfully uploaded videos to a "Posted" subfolder.
 2.  **AI Caption Generator**: Creates platform-optimized captions using OpenAI GPT-4o-mini and Whisper, supporting 5 configurable brand voice personality types.
 3.  **Safe Multi-Platform Uploader**: Manages video uploads via the Upload-Post.com API, incorporating shadowban prevention (daily limits, random delays, history tracking). It includes Instagram-specific validation with `ffprobe` and automatic transcoding to 1080x1920 using `ffmpeg` for incompatible videos, providing detailed skip reasons for users.
-4.  **Discord Bot**: The primary user interface for commands (start/stop monitoring, status, history, settings) and real-time notifications. The `/scheduled` command displays individual platform posting times with dual-timezone support (US Eastern and Thailand), showing smart-scheduled retry times when platforms hit daily limits.
+4.  **Discord Bot**: The primary user interface for commands (start/stop monitoring, status, history, settings) and real-time notifications. The `/scheduled` command displays individual platform posting times with dual-timezone support (US Eastern and Thailand), showing smart-scheduled retry times when platforms hit daily limits. URLs containing emojis (e.g., TikTok usernames with emojis) are automatically URL-encoded for proper Discord link display while preserving existing percent-encoded sequences.
 
 ### Configuration Management
 
