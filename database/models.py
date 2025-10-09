@@ -17,6 +17,7 @@ class Account(Base):
     scheduled_folder_id = Column(Text, nullable=True)
     posted_folder_id = Column(Text, nullable=True)
     platforms = Column(ARRAY(Text), nullable=False, default=list)
+    caption_cta = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
     
     scheduled_posts = relationship("ScheduledPost", back_populates="account", cascade="all, delete-orphan")

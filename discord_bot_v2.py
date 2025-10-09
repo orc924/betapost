@@ -953,7 +953,17 @@ class AutoRepostBotV2(commands.Bot):
                     return
                 
                 await interaction.followup.send("🎨 Generating AI caption...")
-                captions = self.caption_generator.generate_all_platform_captions(video_path)
+                
+                db = SessionLocal()
+                caption_cta = None
+                try:
+                    account_obj = db.query(Account).filter(Account.username == username).first()
+                    if account_obj:
+                        caption_cta = account_obj.caption_cta
+                finally:
+                    db.close()
+                
+                captions = self.caption_generator.generate_all_platform_captions(video_path, username, caption_cta)
                 
                 if platform != 'all':
                     await interaction.followup.send(f"📤 Uploading to {platform.upper()}...")
@@ -2211,10 +2221,21 @@ class AutoRepostBotV2(commands.Bot):
                             )
                         continue
                     
+                    db_cta = SessionLocal()
+                    caption_cta = None
+                    try:
+                        account_obj = db_cta.query(Account).filter(Account.username == username).first()
+                        if account_obj:
+                            caption_cta = account_obj.caption_cta
+                    finally:
+                        db_cta.close()
+                    
                     captions = await loop.run_in_executor(
                         self.executor,
                         self.caption_generator.generate_all_platform_captions,
-                        video_path
+                        video_path,
+                        username,
+                        caption_cta
                     )
                     
                     single_platform = [platform]
@@ -2590,10 +2611,21 @@ class AutoRepostBotV2(commands.Bot):
                             )
                         continue
                     
+                    db_cta = SessionLocal()
+                    caption_cta = None
+                    try:
+                        account_obj = db_cta.query(Account).filter(Account.username == username).first()
+                        if account_obj:
+                            caption_cta = account_obj.caption_cta
+                    finally:
+                        db_cta.close()
+                    
                     captions = await loop.run_in_executor(
                         self.executor,
                         self.caption_generator.generate_all_platform_captions,
-                        video_path
+                        video_path,
+                        username,
+                        caption_cta
                     )
                     
                     # Get platforms from post (allows per-post platform selection)

@@ -306,13 +306,17 @@ Analyze the frames and create a SHORT, punchy caption."""
         
         return prompt
     
-    def generate_all_platform_captions(self, video_path: str) -> Dict[str, str]:
+    def generate_all_platform_captions(self, video_path: str, username: Optional[str] = None, caption_cta: Optional[str] = None) -> Dict[str, str]:
         """Generate one universal caption for all enabled platforms"""
         self.logger.info("Generating universal caption for all platforms")
         
         enabled_platforms = self.config['platforms']['enabled']
         
         universal_caption = self.generate_platform_specific_caption(video_path, enabled_platforms[0])
+        
+        if caption_cta and caption_cta.strip():
+            universal_caption = f"{universal_caption}\n\n{caption_cta}"
+            self.logger.info(f"Added CTA to caption for {username}")
         
         captions = {platform: universal_caption for platform in enabled_platforms}
         
