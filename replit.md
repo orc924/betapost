@@ -53,9 +53,10 @@ The system includes comprehensive error tracking with user-friendly explanations
 **Error Infrastructure:**
 - **User-Friendly Error Messages**: Raw API errors are normalized into clear explanations (e.g., "TikTok daily limit: Too many posts in 24h via API" instead of raw JSON errors)
 - **/errors Discord Command**: Shows all active platform failures with retry times and clear explanations
-- **Enhanced Notifications**: All error messages include retry timing and "Will auto-reschedule for 24h later (infinite retries)" for posts reaching 5 attempts
+- **Enhanced Notifications**: Upload notifications display ALL platforms (including those skipped before upload) with exact retry times in dual-timezone format (US Eastern and Thailand). Format: "❌ TikTok: Daily limit - will retry at 🇺🇸 12:41 PM • 🇹🇭 09:41 PM"
 - **Per-Platform Tracking**: Individual platform failures are tracked in `platform_upload_attempts` table with attempt numbers, error reasons, and timestamps
 - **Scheduled-Time Respect**: Retry queue honors scheduled_at timestamps to ensure posts wait the full 24 hours before being retried
+- **Smart Retry Calculation**: When platforms are skipped due to daily limits before uploading, retry times are calculated dynamically from the account's rolling 24-hour window, ensuring accurate retry timestamps even without database records
 
 **Folder Organization:**
 - Successful uploads → Videos moved to "Posted" subfolder
