@@ -3153,6 +3153,63 @@ class AutoRepostBotV2(commands.Bot):
         """Wait until bot is ready before starting cleanup task"""
         await self.wait_until_ready()
     
+    @tasks.loop(minutes=10)
+    async def drive_monitor_loop(self):
+        """Background task to monitor Google Drive for new videos"""
+        try:
+            self.logger.info("🔍 Checking Google Drive for new videos across all accounts...")
+            
+            accounts = self.account_manager.list_accounts()
+            total_new = 0
+            
+            for username in accounts:
+                try:
+                    account = self.account_manager.get_account(username)
+                    if not account:
+                        continue
+                    
+                    folder_id = account.get('scheduled_folder_id')
+                    if not folder_id:
+                        self.logger.debug(f"No scheduled_folder_id configured for {username}, skipping auto-monitoring")
+                        continue
+                    
+                    videos = self.drive_monitor.get_videos_from_folder(folder_id, recursive=True)
+                    
+                    if not videos:
+                        continue
+                    
+                    self.logger.info(f"📁 Found {len(videos)} video(s) in scheduled folder for {username}")
+                    
+                    file_ids = [v['id'] for v in videos]
+                    filenames = [v['name'] for v in videos]
+                    
+                    platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram'])
+                    
+                    scheduled_posts = self.scheduling_queue.schedule_posts(
+                        username=username,
+                        drive_file_ids=file_ids,
+                        filenames=filenames,
+                        platforms=platforms
+                    )
+                    
+                    if scheduled_posts:
+                        self.logger.info(f"✅ Auto-scheduled {len(scheduled_posts)} new video(s) for {username}")
+                        total_new += len(scheduled_posts)
+                
+                except Exception as e:
+                    self.logger.error(f"Error monitoring {username}: {e}")
+            
+            if total_new > 0:
+                self.logger.info(f"✅ Auto-scheduled {total_new} new video(s) across all accounts")
+        
+        except Exception as e:
+            self.logger.error(f"Error in drive monitor loop: {e}")
+    
+    @drive_monitor_loop.before_loop
+    async def before_drive_monitor(self):
+        """Wait until bot is ready before starting"""
+        await self.wait_until_ready()
+    
     async def on_ready(self):
         """Called when bot is ready"""
         self.logger.info(f'Bot logged in as {self.user.name}')
@@ -3173,6 +3230,12 @@ class AutoRepostBotV2(commands.Bot):
         
         if not self.scheduler_loop.is_running():
             self.scheduler_loop.start()
+        
+        # Start the drive monitoring loop
+        if not self.drive_monitor_loop.is_running():
+            self.drive_monitor_loop.start()
+            self.logger.info("📡 Auto Drive monitoring started (checks every 10 minutes)")
+            print(f'📡 Auto Drive monitoring started (checks every 10 minutes)')
         
         # Start Layer 3 periodic duplicate cleanup task
         if not self.cleanup_duplicate_schedules.is_running():
