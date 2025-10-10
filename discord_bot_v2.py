@@ -996,9 +996,29 @@ class AutoRepostBotV2(commands.Bot):
                 video_path = os.path.join(downloads_dir, filename)
                 
                 await interaction.followup.send(f"⬇️ Downloading: **{filename}**...")
-                success = self.drive_monitor.download_video(video_file_id, video_path)
                 
-                if not success:
+                # Get account folder_id for scoped file search during refresh
+                folder_id = account.get('folder_id') or account.get('drive_folder_id')
+                
+                # Download video with automatic file ID refresh for stale IDs
+                result = self.drive_monitor.download_video(video_file_id, video_path, filename, folder_id)
+                
+                # If file ID was refreshed, update database with fresh ID
+                if result.get('success') and result.get('id_refreshed'):
+                    new_file_id = result['file_id']
+                    self.logger.info(f"File ID was stale. Updated with fresh ID: {new_file_id}")
+                    
+                    # Update scheduled post with fresh file ID
+                    with SessionLocal() as db:
+                        scheduled_post = db.query(ScheduledPost).filter(
+                            ScheduledPost.id == scheduled_post_id
+                        ).first()
+                        if scheduled_post:
+                            scheduled_post.drive_file_id = new_file_id
+                            db.commit()
+                            self.logger.info(f"Updated scheduled post {scheduled_post_id} with fresh file ID: {new_file_id}")
+                
+                if not result.get('success'):
                     self.scheduling_queue.mark_as_failed(scheduled_post_id, "Download failed")
                     await interaction.followup.send("❌ Failed to download video!")
                     return
@@ -2757,13 +2777,35 @@ class AutoRepostBotV2(commands.Bot):
                     # Run blocking operations in thread executor to avoid blocking Discord event loop
                     loop = asyncio.get_event_loop()
                     
-                    success = await loop.run_in_executor(
+                    # Get account folder_id for scoped file search during refresh
+                    folder_id = account.get('folder_id') or account.get('drive_folder_id')
+                    
+                    # Download video with automatic file ID refresh for stale IDs
+                    result = await loop.run_in_executor(
                         self.executor, 
                         self.drive_monitor.download_video, 
                         file_id, 
-                        video_path
+                        video_path,
+                        filename,
+                        folder_id
                     )
-                    if not success:
+                    
+                    # If file ID was refreshed, update database with fresh ID
+                    if result.get('success') and result.get('id_refreshed'):
+                        new_file_id = result['file_id']
+                        self.logger.info(f"File ID was stale. Updated with fresh ID: {new_file_id}")
+                        
+                        # Update scheduled post with fresh file ID
+                        with SessionLocal() as db:
+                            scheduled_post = db.query(ScheduledPost).filter(
+                                ScheduledPost.id == post_id
+                            ).first()
+                            if scheduled_post:
+                                scheduled_post.drive_file_id = new_file_id
+                                db.commit()
+                                self.logger.info(f"Updated scheduled post {post_id} with fresh file ID: {new_file_id}")
+                    
+                    if not result.get('success'):
                         # Get current attempt count from database to calculate retry delay
                         with SessionLocal() as session:
                             # Check if this post has any upload attempts yet

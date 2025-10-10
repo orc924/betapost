@@ -107,8 +107,56 @@ class GoogleDriveMonitor:
         with open(self.processed_files_path, 'w') as f:
             json.dump({'processed_files': processed}, f)
     
-    def download_video(self, file_id: str, output_path: str) -> bool:
-        """Download video from Google Drive"""
+    def find_file_by_name(self, filename: str, folder_id: str = None) -> dict:
+        """Search for a file by name in Google Drive, optionally within a specific folder
+        
+        Args:
+            filename: Name of the file to search for
+            folder_id: Optional folder ID to scope the search
+            
+        Returns:
+            Dict with file metadata if found, None otherwise
+        """
+        try:
+            # Escape single quotes in filename for Drive API query
+            escaped_filename = filename.replace("'", "\\'")
+            
+            # Build query - search by name, optionally scoped to folder
+            if folder_id:
+                query = f"name='{escaped_filename}' and '{folder_id}' in parents and trashed=false"
+            else:
+                query = f"name='{escaped_filename}' and trashed=false"
+            
+            results = self.service.files().list(
+                q=query,
+                pageSize=10,
+                fields="files(id, name, mimeType, parents)",
+                orderBy="modifiedTime desc"
+            ).execute()
+            
+            files = results.get('files', [])
+            if files:
+                self.logger.info(f"Found file '{filename}' with ID: {files[0]['id']}")
+                return files[0]
+            else:
+                self.logger.warning(f"File '{filename}' not found in Drive")
+                return None
+        except Exception as e:
+            self.logger.error(f"Error searching for file: {e}")
+            return None
+    
+    def download_video(self, file_id: str, output_path: str, filename: str = None, folder_id: str = None) -> dict:
+        """Download video from Google Drive with automatic file ID refresh
+        
+        Args:
+            file_id: Google Drive file ID to download
+            output_path: Local path to save the file
+            filename: Optional filename for ID refresh if file is not found
+            folder_id: Optional folder ID to scope the search for refresh
+            
+        Returns:
+            Dict with 'success' (bool), 'file_id' (str), 'id_refreshed' (bool), 'error' (str)
+        """
         try:
             request = self.service.files().get_media(fileId=file_id)
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
@@ -117,10 +165,40 @@ class GoogleDriveMonitor:
                 done = False
                 while not done:
                     status, done = downloader.next_chunk()
-            return True
+            return {'success': True, 'file_id': file_id}
         except Exception as e:
-            self.logger.error(f"Error downloading: {e}")
-            return False
+            error_str = str(e)
+            
+            if 'File not found' in error_str or '404' in error_str:
+                if filename:
+                    self.logger.warning(f"File ID {file_id} is stale. Attempting to find file by name: {filename}")
+                    
+                    found_file = self.find_file_by_name(filename, folder_id)
+                    
+                    if found_file:
+                        new_file_id = found_file['id']
+                        self.logger.info(f"Found fresh file ID: {new_file_id}. Retrying download...")
+                        
+                        try:
+                            request = self.service.files().get_media(fileId=new_file_id)
+                            with open(output_path, 'wb') as fh:
+                                downloader = MediaIoBaseDownload(fh, request)
+                                done = False
+                                while not done:
+                                    status, done = downloader.next_chunk()
+                            return {'success': True, 'file_id': new_file_id, 'id_refreshed': True}
+                        except Exception as retry_error:
+                            self.logger.error(f"Error downloading with refreshed ID: {retry_error}")
+                            return {'success': False, 'error': str(retry_error)}
+                    else:
+                        self.logger.error(f"Could not find file '{filename}' in Google Drive")
+                        return {'success': False, 'error': f"File '{filename}' not found in Drive"}
+                else:
+                    self.logger.error(f"File not found and no filename provided for refresh: {e}")
+                    return {'success': False, 'error': str(e)}
+            else:
+                self.logger.error(f"Error downloading: {e}")
+                return {'success': False, 'error': str(e)}
     
     def create_folder(self, folder_name: str, parent_folder_id: str) -> str:
         """Create a folder in Google Drive
