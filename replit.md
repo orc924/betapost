@@ -78,6 +78,7 @@ The system includes comprehensive error tracking with user-friendly explanations
 - Runs every bot startup for maximum reliability
 
 **Additional Resilience:**
+- **Stale File ID Recovery**: Automatically detects and recovers from stale Google Drive file IDs when files are moved/reorganized. System searches by filename, retrieves fresh ID, and updates database - ensuring multi-day scheduling works reliably even when files are reorganized.
 - Graceful degradation for individual platform failures
 - Upload-Post API verification before retrying
 - Duplicate detection prevents scheduling the same video twice
