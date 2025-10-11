@@ -1075,8 +1075,12 @@ class AutoRepostBotV2(commands.Bot):
                         parent_folder_id = video.get('parents', [None])[0]
                         if parent_folder_id:
                             posted_folder_id = self.drive_monitor.get_or_create_posted_folder(parent_folder_id)
-                            self.drive_monitor.move_file_to_folder(video_file_id, posted_folder_id)
-                            await interaction.followup.send(f"📁 Moved video to 'Posted' folder")
+                            move_success = self.drive_monitor.move_file_to_folder(video_file_id, posted_folder_id)
+                            if move_success:
+                                await interaction.followup.send(f"📁 Moved video to 'Posted' folder")
+                            else:
+                                self.logger.error(f"❌ Failed to move {video.get('name', 'video')} to Posted folder - file will stay in current location")
+                                await interaction.followup.send(f"⚠️ Video posted successfully but failed to move to 'Posted' folder")
                     else:
                         # Partial success - mark as partial and set up retries
                         self.scheduling_queue.mark_post_partial(
@@ -2508,13 +2512,16 @@ class AutoRepostBotV2(commands.Bot):
                                                     self.drive_monitor.get_or_create_posted_folder,
                                                     parent_folder_id
                                                 )
-                                                await loop.run_in_executor(
+                                                move_success = await loop.run_in_executor(
                                                     self.executor,
                                                     self.drive_monitor.move_file_to_folder,
                                                     file_id,
                                                     posted_folder_id
                                                 )
-                                                self.logger.info(f"📁 Moved {filename} to Posted folder")
+                                                if move_success:
+                                                    self.logger.info(f"📁 Moved {filename} to Posted folder")
+                                                else:
+                                                    self.logger.error(f"❌ Failed to move {filename} to Posted folder - file will stay in current location")
                                         
                                         if self.notification_channel:
                                             platform_result = platform_results.get(platform, {})
@@ -2645,13 +2652,16 @@ class AutoRepostBotV2(commands.Bot):
                                                             self.drive_monitor.get_or_create_posted_folder,
                                                             parent_folder_id
                                                         )
-                                                        await loop.run_in_executor(
+                                                        move_success = await loop.run_in_executor(
                                                             self.executor,
                                                             self.drive_monitor.move_file_to_folder,
                                                             file_id,
                                                             folder_id
                                                         )
-                                                        self.logger.info(f"📁 Moved {filename} to Posted folder (partial success)")
+                                                        if move_success:
+                                                            self.logger.info(f"📁 Moved {filename} to Posted folder (partial success)")
+                                                        else:
+                                                            self.logger.error(f"❌ Failed to move {filename} to Posted folder - file will stay in current location")
                                 finally:
                                     db.close()
                                 
@@ -2714,13 +2724,16 @@ class AutoRepostBotV2(commands.Bot):
                                                                 self.drive_monitor.get_or_create_posted_folder,
                                                                 parent_folder_id
                                                             )
-                                                            await loop.run_in_executor(
+                                                            move_success = await loop.run_in_executor(
                                                                 self.executor,
                                                                 self.drive_monitor.move_file_to_folder,
                                                                 file_id,
                                                                 folder_id
                                                             )
-                                                            self.logger.info(f"📁 Moved {filename} to Posted folder (partial success)")
+                                                            if move_success:
+                                                                self.logger.info(f"📁 Moved {filename} to Posted folder (partial success)")
+                                                            else:
+                                                                self.logger.error(f"❌ Failed to move {filename} to Posted folder - file will stay in current location")
                                     finally:
                                         db.close()
                             else:
@@ -2979,13 +2992,16 @@ class AutoRepostBotV2(commands.Bot):
                                     self.drive_monitor.get_or_create_posted_folder,
                                     parent_folder_id
                                 )
-                                await loop.run_in_executor(
+                                move_success = await loop.run_in_executor(
                                     self.executor,
                                     self.drive_monitor.move_file_to_folder,
                                     file_id,
                                     posted_folder_id
                                 )
-                                self.logger.info(f"📁 Moved {filename} to Posted folder")
+                                if move_success:
+                                    self.logger.info(f"📁 Moved {filename} to Posted folder")
+                                else:
+                                    self.logger.error(f"❌ Failed to move {filename} to Posted folder - file will stay in current location")
                     elif successful_platforms and failed_platforms:
                         self.scheduling_queue.mark_post_partial(post_id, successful_platforms, failed_platforms)
                         self.account_manager.record_post(username, successful_platforms)
