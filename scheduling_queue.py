@@ -795,18 +795,16 @@ class SchedulingQueue:
             return []
     
     def get_due_posts(self) -> List[Dict]:
-        """Get posts that are due to be posted now (within ±10 minute window)"""
-        now_ny = datetime.now(self.ny_tz)
-        window_start = now_ny - timedelta(minutes=10)
-        window_end = now_ny + timedelta(minutes=10)
+        """Get posts that are due to be posted now (all overdue posts + 10 min future window)"""
+        now_utc = datetime.now(timezone.utc)
+        window_end = now_utc + timedelta(minutes=10)
         
         try:
             with SessionLocal() as session:
                 posts = session.query(ScheduledPost).join(Account).filter(
                     ScheduledPost.status == 'pending',
-                    ScheduledPost.scheduled_at >= window_start,
                     ScheduledPost.scheduled_at <= window_end
-                ).all()
+                ).order_by(ScheduledPost.scheduled_at).all()
                 
                 result = []
                 for post in posts:

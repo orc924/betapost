@@ -4,6 +4,13 @@
 
 This project is a multi-account automated video distribution system for content creators. It automates video posting to TikTok, YouTube, Instagram, X (Twitter), and Threads via the Upload-Post.com API. Key features include AI caption generation using OpenAI GPT-4o-mini and Whisper, a Discord bot interface for control, and automated video organization. The system streamlines social media management with flexible scheduling, KPI limits, per-post platform targeting, and immediate posting, all integrated with Google Drive. The core purpose is to maximize social media reach and engagement for content creators by automating repetitive tasks and ensuring content is distributed efficiently across multiple platforms.
 
+## Recent Changes
+
+**October 12, 2025 - Scheduler Timezone Bug Fix:**
+- Fixed critical bug where `get_due_posts()` compared UTC database timestamps to New York timezone, causing posts to be stuck in "pending" state
+- Changed scheduler to use UTC for all time comparisons, ensuring posts are processed when due
+- Scheduler now properly processes all overdue posts (not just those within ±10 minute window)
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
