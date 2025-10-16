@@ -816,21 +816,17 @@ class AutoRepostBotV2(commands.Bot):
                         inline=False
                     )
                 
-                # Limit display to prevent Discord 2000 char limit
-                MAX_DISPLAY = 3 if len(scheduled_posts) > 10 else 5
+                # Limit display to prevent Discord 2000 char limit - very conservative
+                MAX_DISPLAY = 2 if len(scheduled_posts) > 5 else 3
                 
                 for i, post in enumerate(scheduled_posts[:MAX_DISPLAY], 1):
                     scheduled_time = datetime.fromisoformat(post['scheduled_at'])
-                    bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
-                    ny_str = scheduled_time.strftime('%I:%M %p')
-                    bangkok_str = bangkok_time.strftime('%I:%M %p')
-                    ny_date = scheduled_time.strftime('%b %d')
-                    bangkok_date = bangkok_time.strftime('%b %d')
+                    ny_str = scheduled_time.strftime('%I:%M %p %b %d')
                     day_emoji = "📍" if post.get('scheduled_for_day') == 'today' else "📆"
                     embed.add_field(
-                        name=f"{day_emoji} #{i} {post['filename'][:25]}...",
-                        value=f"🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})",
-                        inline=False
+                        name=f"{day_emoji} {post['filename'][:20]}...",
+                        value=f"🇺🇸 {ny_str}",
+                        inline=True
                     )
                 
                 if len(scheduled_posts) > MAX_DISPLAY:
@@ -845,7 +841,9 @@ class AutoRepostBotV2(commands.Bot):
                 
             except Exception as e:
                 self.logger.error(f"Schedule error: {e}")
-                await interaction.followup.send(f"❌ Error: {str(e)}")
+                # Truncate error to prevent Discord 2000 char limit
+                error_msg = str(e)[:1500] if len(str(e)) > 1500 else str(e)
+                await interaction.followup.send(f"❌ Error: {error_msg}")
         
         @self.tree.command(name="check_video", description="Debug: Check if a video is already scheduled")
         @app_commands.describe(
