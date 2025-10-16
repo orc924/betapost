@@ -816,7 +816,10 @@ class AutoRepostBotV2(commands.Bot):
                         inline=False
                     )
                 
-                for i, post in enumerate(scheduled_posts[:5], 1):
+                # Limit display to prevent Discord 2000 char limit
+                MAX_DISPLAY = 3 if len(scheduled_posts) > 10 else 5
+                
+                for i, post in enumerate(scheduled_posts[:MAX_DISPLAY], 1):
                     scheduled_time = datetime.fromisoformat(post['scheduled_at'])
                     bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
                     ny_str = scheduled_time.strftime('%I:%M %p')
@@ -825,13 +828,18 @@ class AutoRepostBotV2(commands.Bot):
                     bangkok_date = bangkok_time.strftime('%b %d')
                     day_emoji = "📍" if post.get('scheduled_for_day') == 'today' else "📆"
                     embed.add_field(
-                        name=f"{day_emoji} #{i} {post['filename'][:30]}...",
-                        value=f"🇺🇸 NY: {ny_str} ({ny_date}) • 🇹🇭 Bangkok: {bangkok_str} ({bangkok_date})",
+                        name=f"{day_emoji} #{i} {post['filename'][:25]}...",
+                        value=f"🇺🇸 {ny_str} ({ny_date}) • 🇹🇭 {bangkok_str} ({bangkok_date})",
                         inline=False
                     )
                 
-                if len(scheduled_posts) > 5:
-                    embed.add_field(name="...", value=f"And {len(scheduled_posts) - 5} more", inline=False)
+                if len(scheduled_posts) > MAX_DISPLAY:
+                    remaining = len(scheduled_posts) - MAX_DISPLAY
+                    embed.add_field(
+                        name="📋 View Full Schedule", 
+                        value=f"...and {remaining} more. Use `/scheduled {username}` to see all.",
+                        inline=False
+                    )
                 
                 await interaction.followup.send(embed=embed)
                 
