@@ -717,16 +717,23 @@ class AutoRepostBotV2(commands.Bot):
                         duplicates.append((filename, existing))
                 
                 if duplicates:
+                    # Limit to 10 duplicates to prevent Discord 2000 char limit
+                    MAX_DUPES = 10
+                    shown_dupes = duplicates[:MAX_DUPES]
                     duplicate_msg = "\n".join([
-                        f"• **{fname}** - Already scheduled for {existing['scheduled_at']}"
-                        for fname, existing in duplicates
+                        f"• **{fname[:40]}...** - Already scheduled"
+                        for fname, existing in shown_dupes
                     ])
+                    
+                    remaining_dupes = len(duplicates) - MAX_DUPES
+                    if remaining_dupes > 0:
+                        duplicate_msg += f"\n...and {remaining_dupes} more duplicates"
+                    
                     await interaction.followup.send(
-                        f"⚠️ **Duplicate Videos Detected**\n\n"
-                        f"The following videos are already scheduled for **{username}**:\n\n"
+                        f"⚠️ **{len(duplicates)} Duplicate Video(s) Detected**\n\n"
+                        f"These videos are already scheduled for **{username}**:\n\n"
                         f"{duplicate_msg}\n\n"
-                        f"Use `/scheduled {username}` to view the current queue.\n"
-                        f"💡 To reschedule, delete the existing scheduled post first."
+                        f"Use `/scheduled {username}` to view the full queue."
                     )
                     return
                 
