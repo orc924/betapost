@@ -1805,28 +1805,41 @@ class AutoRepostBotV2(commands.Bot):
                 
                 embed = discord.Embed(
                     title="📅 All Scheduled Posts",
-                    description=f"{len(all_posts)} total pending post(s)",
+                    description=f"{len(all_posts)} total pending post(s) across {len(by_user)} account(s)",
                     color=discord.Color.blue()
                 )
                 
-                for user, posts in by_user.items():
+                # Limit to prevent Discord 2000 char limit - show max 6 accounts with 3 posts each
+                MAX_ACCOUNTS = 6
+                MAX_POSTS_PER_ACCOUNT = 3
+                
+                accounts_shown = 0
+                for user, posts in sorted(by_user.items(), key=lambda x: len(x[1]), reverse=True):
+                    if accounts_shown >= MAX_ACCOUNTS:
+                        break
+                    
                     posts_sorted = sorted(posts, key=lambda p: p['scheduled_at'])
                     posts_text = ""
-                    for post in posts_sorted[:5]:
+                    for post in posts_sorted[:MAX_POSTS_PER_ACCOUNT]:
                         scheduled_time = datetime.fromisoformat(post['scheduled_at'])
                         bangkok_time = scheduled_time.astimezone(self.bangkok_tz)
                         time_str = bangkok_time.strftime('%I:%M %p')
                         date_str = bangkok_time.strftime('%b %d')
                         posts_text += f"• {time_str} ({date_str})\n"
                     
-                    if len(posts) > 5:
-                        posts_text += f"_...and {len(posts) - 5} more_"
+                    if len(posts) > MAX_POSTS_PER_ACCOUNT:
+                        posts_text += f"_...and {len(posts) - MAX_POSTS_PER_ACCOUNT} more_"
                     
                     embed.add_field(
                         name=f"{user} - {len(posts)} post(s)", 
                         value=posts_text, 
                         inline=True
                     )
+                    accounts_shown += 1
+                
+                # Add footer if we didn't show all accounts
+                if len(by_user) > MAX_ACCOUNTS:
+                    embed.set_footer(text=f"Showing {MAX_ACCOUNTS} of {len(by_user)} accounts. Use /scheduled <username> to see specific account.")
                 
                 await interaction.followup.send(embed=embed)
         
