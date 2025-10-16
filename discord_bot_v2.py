@@ -712,24 +712,36 @@ class AutoRepostBotV2(commands.Bot):
                         duplicates.append((filename, existing))
                 
                 if duplicates:
-                    # Limit to 10 duplicates to prevent Discord 2000 char limit
-                    MAX_DUPES = 10
-                    shown_dupes = duplicates[:MAX_DUPES]
-                    duplicate_msg = "\n".join([
-                        f"• **{fname[:40]}...** - Already scheduled"
-                        for fname, existing in shown_dupes
-                    ])
+                    # STRICT character limit to prevent Discord 2000 char error 50035
+                    # Base message is ~150 chars, leave 1800 for list
+                    base_msg = f"⚠️ **{len(duplicates)} Duplicate Video(s) Detected**\n\nThese videos are already scheduled for **{username}**:\n\n"
+                    footer_msg = f"\n\nUse `/scheduled {username}` to view the full queue."
                     
-                    remaining_dupes = len(duplicates) - MAX_DUPES
-                    if remaining_dupes > 0:
-                        duplicate_msg += f"\n...and {remaining_dupes} more duplicates"
+                    # Build list conservatively - max 1500 chars for safety
+                    duplicate_lines = []
+                    char_count = 0
+                    MAX_CHARS = 1500
                     
-                    await interaction.followup.send(
-                        f"⚠️ **{len(duplicates)} Duplicate Video(s) Detected**\n\n"
-                        f"These videos are already scheduled for **{username}**:\n\n"
-                        f"{duplicate_msg}\n\n"
-                        f"Use `/scheduled {username}` to view the full queue."
-                    )
+                    for fname, existing in duplicates:
+                        # Very short format: ~60 chars per line max
+                        line = f"• {fname[:25]}... - duplicate\n"
+                        if char_count + len(line) > MAX_CHARS:
+                            break
+                        duplicate_lines.append(line.rstrip())
+                        char_count += len(line)
+                    
+                    duplicate_msg = "\n".join(duplicate_lines)
+                    remaining = len(duplicates) - len(duplicate_lines)
+                    if remaining > 0:
+                        duplicate_msg += f"\n...and {remaining} more duplicates"
+                    
+                    full_msg = base_msg + duplicate_msg + footer_msg
+                    
+                    # Final safety check - truncate if somehow still too long
+                    if len(full_msg) > 1950:
+                        full_msg = full_msg[:1947] + "..."
+                    
+                    await interaction.followup.send(full_msg)
                     return
                 
                 # Get minimum remaining across all platforms for scheduling
