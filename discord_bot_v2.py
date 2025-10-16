@@ -3347,18 +3347,20 @@ class AutoRepostBotV2(commands.Bot):
                 if accounts:
                     # Split accounts into multiple fields for better readability (max 3 accounts per field)
                     accounts_per_field = 3
+                    loop = asyncio.get_event_loop()
                     
                     for i in range(0, len(accounts), accounts_per_field):
                         account_batch = accounts[i:i+accounts_per_field]
                         kpi_lines = []
                         
                         for acc in account_batch:
-                            account_config = self.account_manager.get_account(acc)
+                            # Run ALL DB queries in background thread to avoid blocking the bot
+                            account_config = await loop.run_in_executor(self.executor, self.account_manager.get_account, acc)
                             if not account_config:
                                 continue
                             
-                            status = self.account_manager.get_kpi_status(acc)
-                            scheduled_today = self.scheduling_queue.count_scheduled_posts_today(acc)
+                            status = await loop.run_in_executor(self.executor, self.account_manager.get_kpi_status, acc)
+                            scheduled_today = await loop.run_in_executor(self.executor, self.scheduling_queue.count_scheduled_posts_today, acc)
                             
                             # Show enhanced per-platform summary
                             platform_summary = []
