@@ -2371,8 +2371,13 @@ class AutoRepostBotV2(commands.Bot):
     async def scheduler_loop(self):
         """Background task to process scheduled posts"""
         try:
+            self.logger.info("🔍 Scheduler loop running...")
+            
+            # CRITICAL FIX: Temporarily disable retry processing to unblock due posts
+            # Retries were blocking the scheduler from ever processing new uploads
+            # TODO: Move retry processing to separate task or limit execution time
             retry_manager = RetryManager()
-            retry_entries = retry_manager.get_posts_needing_retry(limit=5)
+            retry_entries = []  # DISABLED: retry_manager.get_posts_needing_retry(limit=5)
             
             if retry_entries:
                 self.logger.info(f"🔄 Found {len(retry_entries)} platform retry entry(ies)")
@@ -2788,6 +2793,7 @@ class AutoRepostBotV2(commands.Bot):
                     self.logger.error(f"Error processing retry for {retry_entry.get('filename', 'unknown')}: {e}")
             
             due_posts = self.scheduling_queue.get_due_posts()
+            self.logger.info(f"🔍 Found {len(due_posts)} due posts to process")
             
             for post in due_posts:
                 try:
