@@ -6,6 +6,13 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
+**October 19, 2025 - Platform Configuration Fix:**
+- **CRITICAL FIX**: Upload-Post API returns 400 Bad Request when platforms in account config don't match actual connected platforms in Upload-Post dashboard
+- Updated all 10 accounts with correct platform configurations matching their Upload-Post dashboard connections exactly
+- Verified Vivi account successfully posts to all 4 connected platforms (TikTok, Instagram, X, Threads)
+- All 97 pending scheduled posts updated with correct platform assignments
+- System now ready for production deployment
+
 **October 12, 2025 - Scheduler Timezone Bug Fix:**
 - Fixed critical bug where `get_due_posts()` compared UTC database timestamps to New York timezone, causing posts to be stuck in "pending" state
 - Changed scheduler to use UTC for all time comparisons, ensuring posts are processed when due
