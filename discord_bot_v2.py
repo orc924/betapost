@@ -3237,6 +3237,8 @@ class AutoRepostBotV2(commands.Bot):
             
             for username in accounts:
                 try:
+                    await asyncio.sleep(0.5)
+                    
                     account = self.account_manager.get_account(username)
                     if not account:
                         continue
@@ -3246,7 +3248,11 @@ class AutoRepostBotV2(commands.Bot):
                         self.logger.debug(f"No scheduled_folder_id configured for {username}, skipping auto-monitoring")
                         continue
                     
-                    videos = self.drive_monitor.get_videos_from_folder(folder_id, recursive=True)
+                    videos = await asyncio.to_thread(
+                        self.drive_monitor.get_videos_from_folder,
+                        folder_id,
+                        recursive=True
+                    )
                     
                     if not videos:
                         continue
@@ -3258,7 +3264,8 @@ class AutoRepostBotV2(commands.Bot):
                     
                     platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram'])
                     
-                    scheduled_posts = self.scheduling_queue.schedule_posts(
+                    scheduled_posts = await asyncio.to_thread(
+                        self.scheduling_queue.schedule_posts,
                         username=username,
                         drive_file_ids=file_ids,
                         filenames=filenames,
@@ -3268,15 +3275,20 @@ class AutoRepostBotV2(commands.Bot):
                     if scheduled_posts:
                         self.logger.info(f"✅ Auto-scheduled {len(scheduled_posts)} new video(s) for {username}")
                         total_new += len(scheduled_posts)
+                    
+                    await asyncio.sleep(1)
                 
                 except Exception as e:
                     self.logger.error(f"Error monitoring {username}: {e}")
+                    await asyncio.sleep(0.5)
             
             if total_new > 0:
                 self.logger.info(f"✅ Auto-scheduled {total_new} new video(s) across all accounts")
         
         except Exception as e:
             self.logger.error(f"Error in drive monitor loop: {e}")
+            import traceback
+            self.logger.error(f"Traceback: {traceback.format_exc()}")
     
     @drive_monitor_loop.before_loop
     async def before_drive_monitor(self):
@@ -3305,11 +3317,10 @@ class AutoRepostBotV2(commands.Bot):
             self.scheduler_loop.start()
         
         # Start the drive monitoring loop
-        # TEMPORARILY DISABLED: Causing memory corruption crashes
-        # if not self.drive_monitor_loop.is_running():
-        #     self.drive_monitor_loop.start()
-        #     self.logger.info("📡 Auto Drive monitoring started (checks every 10 minutes)")
-        #     print(f'📡 Auto Drive monitoring started (checks every 10 minutes)')
+        if not self.drive_monitor_loop.is_running():
+            self.drive_monitor_loop.start()
+            self.logger.info("📡 Auto Drive monitoring started (checks every 10 minutes)")
+            print(f'📡 Auto Drive monitoring started (checks every 10 minutes)')
         
         # Start Layer 3 periodic duplicate cleanup task
         if not self.cleanup_duplicate_schedules.is_running():
