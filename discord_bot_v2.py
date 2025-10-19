@@ -3305,10 +3305,11 @@ class AutoRepostBotV2(commands.Bot):
             self.scheduler_loop.start()
         
         # Start the drive monitoring loop
-        if not self.drive_monitor_loop.is_running():
-            self.drive_monitor_loop.start()
-            self.logger.info("📡 Auto Drive monitoring started (checks every 10 minutes)")
-            print(f'📡 Auto Drive monitoring started (checks every 10 minutes)')
+        # TEMPORARILY DISABLED: Causing memory corruption crashes
+        # if not self.drive_monitor_loop.is_running():
+        #     self.drive_monitor_loop.start()
+        #     self.logger.info("📡 Auto Drive monitoring started (checks every 10 minutes)")
+        #     print(f'📡 Auto Drive monitoring started (checks every 10 minutes)')
         
         # Start Layer 3 periodic duplicate cleanup task
         if not self.cleanup_duplicate_schedules.is_running():
