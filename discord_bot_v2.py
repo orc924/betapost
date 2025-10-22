@@ -2139,7 +2139,7 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.response.defer()
             
-            count = self.scheduling_queue.clear_all_posts_for_account(username)
+            count = self.scheduling_queue.clear_queue(username)
             
             embed = discord.Embed(
                 title="🗑️ Account Queue Cleared",
