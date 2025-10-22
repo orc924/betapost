@@ -2139,7 +2139,12 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.response.defer()
             
-            count = self.scheduling_queue.clear_queue(username)
+            loop = asyncio.get_event_loop()
+            count = await loop.run_in_executor(
+                self.executor,
+                self.scheduling_queue.clear_queue,
+                username
+            )
             
             embed = discord.Embed(
                 title="🗑️ Account Queue Cleared",
