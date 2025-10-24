@@ -2133,11 +2133,13 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account to clear pending posts")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def clear_account(interaction: discord.Interaction, username: str):
-            if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
-            
+            # CRITICAL: Defer IMMEDIATELY to prevent timeout
             await interaction.response.defer()
+            
+            # Channel check after defer
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
             
             loop = asyncio.get_event_loop()
             count = await loop.run_in_executor(
@@ -2159,11 +2161,13 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account to completely reset")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def reset_account(interaction: discord.Interaction, username: str):
-            if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
-            
+            # CRITICAL: Defer IMMEDIATELY to prevent timeout
             await interaction.response.defer()
+            
+            # Channel check after defer
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
             
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
