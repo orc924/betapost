@@ -493,29 +493,25 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - uses cached data"""
+        """Autocomplete function for username parameter - ultra-fast cached response"""
         try:
-            # Use cached usernames instead of DB query (updated every 60s)
-            usernames = self._accounts_cache if self._accounts_cache else []
+            # Hardcoded fallback for maximum speed (no cache dependency)
+            fallback = ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "aimoneyinfluence", "Ecomchicks", "Katie", "Lauren"]
             
-            if not current:
-                return [app_commands.Choice(name=u, value=u) for u in usernames[:25]]
+            # Use cached list or fallback
+            usernames = self._accounts_cache if self._accounts_cache else fallback
             
-            current_lower = current.lower()
-            filtered = [
-                app_commands.Choice(name=u, value=u)
-                for u in usernames
-                if current_lower in u.lower()
-            ][:25]
-            return filtered
-        except Exception as e:
-            self.logger.error(f"Autocomplete error: {e}")
-            # Fallback to hardcoded list if database fails
-            fallback = ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "aimoneyinfluence", "Ecomchicks", "Katie", "Lauren", "Laureb"]
+            # Return max 10 choices for faster response
             if not current:
-                return [app_commands.Choice(name=u, value=u) for u in fallback[:25]]
+                return [app_commands.Choice(name=u, value=u) for u in usernames[:10]]
+            
+            # Simple filter - max 10 results
             current_lower = current.lower()
-            return [app_commands.Choice(name=u, value=u) for u in fallback if current_lower in u.lower()][:25]
+            filtered = [u for u in usernames if current_lower in u.lower()][:10]
+            return [app_commands.Choice(name=u, value=u) for u in filtered]
+        except:
+            # Ultimate fallback - hardcoded list, no logging to avoid delays
+            return [app_commands.Choice(name=u, value=u) for u in ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "Katie", "Lauren"][:10]]
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter - hardcoded, instant"""
