@@ -2129,8 +2129,8 @@ class AutoRepostBotV2(commands.Bot):
                     ephemeral=True
                 )
         
-        @self.tree.command(name="clear_account", description="[ADMIN] Clear ALL posts for an account")
-        @app_commands.describe(username="Account to clear completely")
+        @self.tree.command(name="clear_account", description="[ADMIN] Clear pending posts for an account")
+        @app_commands.describe(username="Account to clear pending posts")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def clear_account(interaction: discord.Interaction, username: str):
             if interaction.channel_id != self.allowed_channel_id:
@@ -2147,12 +2147,43 @@ class AutoRepostBotV2(commands.Bot):
             )
             
             embed = discord.Embed(
-                title="🗑️ Account Queue Cleared",
-                description=f"Removed **{count}** posts for **{username}**",
+                title="🗑️ Pending Posts Cleared",
+                description=f"Removed **{count}** pending posts for **{username}**",
+                color=discord.Color.orange()
+            )
+            embed.add_field(name="Note", value="Only pending posts were cleared. Use `/reset_account` to clear everything including history.", inline=False)
+            
+            await interaction.followup.send(embed=embed)
+        
+        @self.tree.command(name="reset_account", description="[ADMIN] COMPLETELY reset an account (clears ALL data + history)")
+        @app_commands.describe(username="Account to completely reset")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def reset_account(interaction: discord.Interaction, username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(
+                self.executor,
+                self.scheduling_queue.reset_account_completely,
+                username
+            )
+            
+            if 'error' in result:
+                await interaction.followup.send(f"❌ Error: {result['error']}", ephemeral=True)
+                return
+            
+            embed = discord.Embed(
+                title="🧹 Account Completely Reset",
+                description=f"**{username}** has been wiped clean!",
                 color=discord.Color.red()
             )
-            embed.add_field(name="Status", value="Queue completely cleared (pending, processing, posted, failed)", inline=False)
-            embed.add_field(name="Note", value="You can now reschedule fresh videos", inline=False)
+            embed.add_field(name="Scheduled Posts Deleted", value=str(result['scheduled_posts']), inline=True)
+            embed.add_field(name="History Records Deleted", value=str(result['history_records']), inline=True)
+            embed.add_field(name="✅ Result", value="All videos can now be scheduled fresh from Google Drive", inline=False)
             
             await interaction.followup.send(embed=embed)
         

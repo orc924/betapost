@@ -1160,6 +1160,54 @@ class SchedulingQueue:
             self.logger.error(f"Error clearing queue: {e}")
             return 0
     
+    def reset_account_completely(self, username: str) -> Dict:
+        """COMPLETELY reset an account - clears ALL scheduled posts AND posting history
+        
+        This allows videos to be rescheduled from scratch.
+        
+        Args:
+            username: Account to reset
+            
+        Returns:
+            Dict with counts of deleted items
+        """
+        try:
+            with SessionLocal() as session:
+                # Find the account
+                account = session.query(Account).filter(Account.username == username).first()
+                if not account:
+                    return {'scheduled_posts': 0, 'history_records': 0, 'error': f'Account {username} not found'}
+                
+                # Count and delete ALL scheduled posts (pending, posted, failed, everything)
+                scheduled_posts = session.query(ScheduledPost).filter(
+                    ScheduledPost.account_id == account.id
+                ).all()
+                scheduled_count = len(scheduled_posts)
+                
+                for post in scheduled_posts:
+                    session.delete(post)
+                
+                # Count and delete ALL posting history
+                history_records = session.query(PostingHistory).filter(
+                    PostingHistory.account_id == account.id
+                ).all()
+                history_count = len(history_records)
+                
+                for record in history_records:
+                    session.delete(record)
+                
+                session.commit()
+                
+                self.logger.info(f"🧹 COMPLETE RESET for {username}: Deleted {scheduled_count} scheduled posts + {history_count} history records")
+                
+                return {
+                    'scheduled_posts': scheduled_count,
+                    'history_records': history_count
+                }
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error resetting account {username}: {e}")
+            return {'scheduled_posts': 0, 'history_records': 0, 'error': str(e)}
+    
     def get_queue_stats(self) -> Dict:
         """Get statistics about the queue"""
         try:
