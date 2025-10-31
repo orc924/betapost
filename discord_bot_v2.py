@@ -1570,6 +1570,26 @@ class AutoRepostBotV2(commands.Bot):
             else:
                 results.append(("✅", "Environment Secrets", f"All {len(required_secrets)} secrets present"))
             
+            # 7. Validate Upload-Post profiles for all accounts
+            try:
+                accounts = self.account_manager.get_all_accounts()
+                profile_issues = []
+                for account in accounts:
+                    username = account.get('username')
+                    validation = self.uploader.validate_uploadpost_profile(username)
+                    if not validation['valid']:
+                        profile_issues.append(f"{username}: {validation['error']}")
+                
+                if profile_issues:
+                    issue_summary = "; ".join(profile_issues[:3])  # Show first 3
+                    if len(profile_issues) > 3:
+                        issue_summary += f" (+{len(profile_issues) - 3} more)"
+                    results.append(("⚠️", "Upload-Post Profiles", issue_summary))
+                else:
+                    results.append(("✅", "Upload-Post Profiles", f"All {len(accounts)} account profiles validated"))
+            except Exception as e:
+                results.append(("❌", "Upload-Post Profiles", f"Error: {str(e)[:50]}"))
+            
             # Build embed
             embed.description = "Diagnostic Results:"
             for emoji, service, status in results:

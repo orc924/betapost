@@ -110,9 +110,9 @@ class SafeMultiPlatformUploader:
             }
         elif '400' in error_lower or 'bad request' in error_lower:
             return {
-                'code': 'api_error',
-                'user_message': 'Upload-Post API temporarily unavailable',
-                'action': 'auto_retry'
+                'code': 'profile_error',
+                'user_message': f'{platform.title()} profile not found or disconnected in Upload-Post.com - check dashboard',
+                'action': 'manual_fix'
             }
         elif 'timeout' in error_lower or 'timed out' in error_lower:
             return {
@@ -139,6 +139,73 @@ class SafeMultiPlatformUploader:
             'user_message': raw_error_reason[:100],  # Truncate long errors
             'action': 'auto_retry'
         }
+    
+    def validate_uploadpost_profile(self, username: str) -> Dict:
+        """Validate that Upload-Post profile exists and return its status
+        
+        Args:
+            username: Bot account username to check
+            
+        Returns:
+            Dict with 'valid' (bool), 'profile_name' (str), 'error' (str), 'platforms' (list)
+        """
+        try:
+            account = self.account_manager.get_account(username)
+            if not account:
+                return {
+                    'valid': False,
+                    'profile_name': None,
+                    'error': f'Account {username} not found in database',
+                    'platforms': []
+                }
+            
+            uploadpost_profile = account.get('uploadpost_profile_name') or username
+            
+            url = f"{self.base_url}/api/profiles"
+            headers = {'Authorization': f'Apikey {self.api_key}'}
+            
+            response = requests.get(url, headers=headers, timeout=30)
+            
+            if response.status_code != 200:
+                return {
+                    'valid': False,
+                    'profile_name': uploadpost_profile,
+                    'error': f'Upload-Post API error: {response.status_code}',
+                    'platforms': []
+                }
+            
+            profiles = response.json()
+            
+            for profile in profiles:
+                if profile.get('username') == uploadpost_profile or profile.get('name') == uploadpost_profile:
+                    connected = []
+                    platforms_data = profile.get('platforms', {})
+                    
+                    for platform in ['tiktok', 'youtube', 'instagram', 'x', 'threads']:
+                        if platforms_data.get(platform, {}).get('connected'):
+                            connected.append(platform)
+                    
+                    return {
+                        'valid': True,
+                        'profile_name': uploadpost_profile,
+                        'error': None,
+                        'platforms': connected
+                    }
+            
+            return {
+                'valid': False,
+                'profile_name': uploadpost_profile,
+                'error': f'Upload-Post profile "{uploadpost_profile}" not found in Upload-Post.com dashboard',
+                'platforms': []
+            }
+                
+        except Exception as e:
+            return {
+                'valid': False,
+                'profile_name': None,
+                'error': f'Validation error: {str(e)}',
+                'platforms': []
+            }
     
     def get_connected_platforms(self, username: str) -> List[str]:
         """Query Upload-Post API to get actually connected platforms for an account
@@ -742,12 +809,12 @@ class SafeMultiPlatformUploader:
                 'error': f'Transcoding error: {str(e)}'
             }
     
-    def check_upload_status(self, request_id: str, max_attempts: int = 20, wait_seconds: int = 10) -> Dict:
+    def check_upload_status(self, request_id: str, max_attempts: int = 30, wait_seconds: int = 15) -> Dict:
         """Check status of a background upload using request_id
         
         Args:
             request_id: The request ID from the background upload
-            max_attempts: Maximum number of status checks (default 20 = ~3 minutes)
+            max_attempts: Maximum number of status checks (default 30 = ~7.5 minutes for TikTok)
             wait_seconds: Seconds to wait between checks
             
         Returns:
@@ -912,6 +979,19 @@ class SafeMultiPlatformUploader:
             if not os.path.exists(video_path):
                 self.logger.error(f"Video file not found: {video_path}")
                 return {'success': False, 'error': 'Video file not found'}
+            
+            # CRITICAL: Validate Upload-Post profile exists before attempting upload
+            profile_validation = self.validate_uploadpost_profile(username)
+            if not profile_validation['valid']:
+                error_msg = profile_validation['error']
+                self.logger.error(f"❌ Upload-Post profile validation failed for {username}: {error_msg}")
+                return {
+                    'success': False,
+                    'error': f"Profile Error: {error_msg}. Please check Upload-Post.com dashboard.",
+                    'profile_error': True
+                }
+            
+            self.logger.info(f"✅ Upload-Post profile validated: {profile_validation['profile_name']}")
             
             if platforms is None:
                 platforms = self.enabled_platforms.copy()
