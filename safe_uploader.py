@@ -161,7 +161,7 @@ class SafeMultiPlatformUploader:
             
             uploadpost_profile = account.get('uploadpost_profile_name') or username
             
-            url = f"{self.base_url}/api/profiles"
+            url = f"{self.base_url}/api/uploadposts/users"
             headers = {'Authorization': f'Apikey {self.api_key}'}
             
             response = requests.get(url, headers=headers, timeout=30)
@@ -174,15 +174,17 @@ class SafeMultiPlatformUploader:
                     'platforms': []
                 }
             
-            profiles = response.json()
+            data = response.json()
+            profiles_list = data.get('profiles', [])
             
-            for profile in profiles:
-                if profile.get('username') == uploadpost_profile or profile.get('name') == uploadpost_profile:
+            for profile in profiles_list:
+                if profile.get('username') == uploadpost_profile:
                     connected = []
-                    platforms_data = profile.get('platforms', {})
+                    social_accounts = profile.get('social_accounts', {})
                     
                     for platform in ['tiktok', 'youtube', 'instagram', 'x', 'threads']:
-                        if platforms_data.get(platform, {}).get('connected'):
+                        platform_data = social_accounts.get(platform)
+                        if platform_data and platform_data != "":
                             connected.append(platform)
                     
                     return {
@@ -230,24 +232,26 @@ class SafeMultiPlatformUploader:
             else:
                 self.logger.warning(f"No Upload-Post profile configured for '{username}', using username as fallback")
             
-            url = f"{self.base_url}/api/profiles"
+            url = f"{self.base_url}/api/uploadposts/users"
             headers = {'Authorization': f'Apikey {self.api_key}'}
             
             response = requests.get(url, headers=headers, timeout=30)
             
             if response.status_code == 200:
-                profiles = response.json()
+                data = response.json()
+                profiles_list = data.get('profiles', [])
                 
                 # Find the profile matching the Upload-Post profile name
-                for profile in profiles:
-                    if profile.get('username') == uploadpost_profile or profile.get('name') == uploadpost_profile:
+                for profile in profiles_list:
+                    if profile.get('username') == uploadpost_profile:
                         # Get connected platforms from the profile
                         connected = []
-                        platforms_data = profile.get('platforms', {})
+                        social_accounts = profile.get('social_accounts', {})
                         
                         # Check each platform
                         for platform in ['tiktok', 'youtube', 'instagram', 'x', 'threads']:
-                            if platforms_data.get(platform, {}).get('connected'):
+                            platform_data = social_accounts.get(platform)
+                            if platform_data and platform_data != "":
                                 connected.append(platform)
                         
                         self.logger.info(f"Found connected platforms for Upload-Post profile '{uploadpost_profile}': {connected}")
@@ -1262,7 +1266,7 @@ class SafeMultiPlatformUploader:
             
             self._add_random_delay()
             
-            url = f"{self.base_url}/api/upload"
+            url = f"{self.base_url}/api/upload_videos"
             headers = {'Authorization': f'Apikey {self.api_key}'}
             
             files = {'video': open(actual_video_path, 'rb')}
