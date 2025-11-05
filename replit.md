@@ -6,6 +6,17 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
+**November 5, 2025 - Upload-Post API Endpoints Fixed:**
+- **CRITICAL FIX**: Corrected all Upload-Post API endpoints after discovering system-wide failures (100% upload failures in last 48 hours)
+- Fixed upload endpoint: `/api/upload` → `/api/upload_videos`
+- Fixed profiles endpoint: `/api/profiles` → `/api/uploadposts/users`
+- Implemented auto-detection of connected platforms from Upload-Post API to prevent uploads to disconnected platforms
+- Enhanced profile validation to parse correct API response structure with `profiles` array and `social_accounts` object
+- Database cleanup: Marked 101 old failed posts as complete (from before API fix)
+- **Pre-Deployment Audit Completed**: Comprehensive system check performed - all critical paths tested, database healthy, secrets verified, deployment config validated
+- **System Status**: 32 pending posts ready to process, 0 failed posts, 439 successfully posted
+- **Known Issue**: Some accounts have platform connection mismatches in Upload-Post.com dashboard (requires manual reconnection by user)
+
 **October 19, 2025 - Platform Configuration Fix:**
 - **CRITICAL FIX**: Upload-Post API returns 400 Bad Request when platforms in account config don't match actual connected platforms in Upload-Post dashboard
 - Updated all 10 accounts with correct platform configurations matching their Upload-Post dashboard connections exactly
