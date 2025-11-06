@@ -6,15 +6,18 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
-**November 5, 2025 - Upload-Post API Endpoints Fixed:**
-- **CRITICAL FIX**: Corrected all Upload-Post API endpoints after discovering system-wide failures (100% upload failures in last 48 hours)
-- Fixed upload endpoint: `/api/upload` → `/api/upload_videos`
-- Fixed profiles endpoint: `/api/profiles` → `/api/uploadposts/users`
+**November 7, 2025 - API Endpoint Correction:**
+- **CRITICAL FIX**: Reverted incorrect endpoint change from Nov 5th
+- Correct upload endpoint is `/api/upload` (not `/api/upload_videos` which returns 404)
+- Profiles endpoint `/api/uploadposts/users` is correct and working
+- System now working with proper Upload-Post API endpoints
+
+**November 5, 2025 - Upload-Post API Investigation (PARTIALLY INCORRECT):**
+- ~~Fixed upload endpoint: `/api/upload` → `/api/upload_videos`~~ (This was wrong - reverted on Nov 7)
+- ✅ Fixed profiles endpoint: `/api/profiles` → `/api/uploadposts/users` (This was correct)
 - Implemented auto-detection of connected platforms from Upload-Post API to prevent uploads to disconnected platforms
 - Enhanced profile validation to parse correct API response structure with `profiles` array and `social_accounts` object
-- Database cleanup: Marked 101 old failed posts as complete (from before API fix)
-- **Pre-Deployment Audit Completed**: Comprehensive system check performed - all critical paths tested, database healthy, secrets verified, deployment config validated
-- **System Status**: 32 pending posts ready to process, 0 failed posts, 439 successfully posted
+- Database cleanup: Marked 101 old failed posts as complete
 - **Known Issue**: Some accounts have platform connection mismatches in Upload-Post.com dashboard (requires manual reconnection by user)
 
 **October 19, 2025 - Platform Configuration Fix:**

@@ -1266,7 +1266,7 @@ class SafeMultiPlatformUploader:
             
             self._add_random_delay()
             
-            url = f"{self.base_url}/api/upload_videos"
+            url = f"{self.base_url}/api/upload"
             headers = {'Authorization': f'Apikey {self.api_key}'}
             
             files = {'video': open(actual_video_path, 'rb')}
