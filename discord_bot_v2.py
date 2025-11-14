@@ -888,11 +888,12 @@ class AutoRepostBotV2(commands.Bot):
             platform="Platform to post to: all, tiktok, youtube, instagram, x, threads (default: all)"
         )
         async def instantpost(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
-            if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
-            
+            # CRITICAL: Defer IMMEDIATELY before any other logic to prevent Discord timeout
             await interaction.response.defer()
+            
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>")
+                return
             
             account = self.account_manager.get_account(username)
             if not account:
