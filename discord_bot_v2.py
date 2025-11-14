@@ -884,10 +884,9 @@ class AutoRepostBotV2(commands.Bot):
         @self.tree.command(name="instantpost", description="Post video immediately")
         @app_commands.describe(
             drive_link="Google Drive file link",
-            username="Upload-Post account username",
-            platform="Platform to post to (default: all)"
+            username="Upload-Post account username (type manually: aifunnymeme, kreatorflow, etc.)",
+            platform="Platform to post to: all, tiktok, youtube, instagram, x, threads (default: all)"
         )
-        @app_commands.autocomplete(username=self.username_autocomplete, platform=self.platform_autocomplete)
         async def instantpost(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
