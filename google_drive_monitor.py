@@ -365,10 +365,16 @@ class GoogleDriveMonitor:
             
             for file in videos:
                 filename = file.get('name', '').lower()
-                if any(filename.endswith(ext) for ext in allowed_extensions):
+                mime_type = file.get('mimeType', '')
+                
+                # Accept files that have valid extension OR valid MIME type
+                has_valid_extension = any(filename.endswith(ext) for ext in allowed_extensions)
+                has_valid_mime = mime_type.startswith('video/') or mime_type.startswith('image/')
+                
+                if has_valid_extension or has_valid_mime:
                     all_videos.append(file)
                 else:
-                    self.logger.warning(f"Skipping non-media file: {file.get('name')} (MIME: {file.get('mimeType')})")
+                    self.logger.warning(f"Skipping non-media file: {file.get('name')} (MIME: {mime_type})")
             
             # If recursive, scan subfolders
             if recursive:
