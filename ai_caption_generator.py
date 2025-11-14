@@ -315,7 +315,27 @@ Analyze the frames and create a SHORT, punchy caption."""
         universal_caption = self.generate_platform_specific_caption(video_path, enabled_platforms[0])
         
         if caption_cta and caption_cta.strip():
-            universal_caption = f"{universal_caption}\n\n{caption_cta}"
+            cta_with_newlines = f"\n\n{caption_cta}"
+            full_caption = f"{universal_caption}{cta_with_newlines}"
+            
+            # YouTube has a 100-character title limit - enforce it
+            if 'youtube' in enabled_platforms and len(full_caption) > 100:
+                # Calculate how much space we have for the caption
+                available_space = 100 - len(cta_with_newlines)
+                if available_space > 20:  # Need at least 20 chars for a caption
+                    # Truncate caption intelligently at word boundary
+                    truncated = universal_caption[:available_space].rsplit(' ', 1)[0]
+                    # Remove trailing punctuation except ! and ?
+                    truncated = truncated.rstrip('.,;:-')
+                    universal_caption = truncated
+                    full_caption = f"{universal_caption}{cta_with_newlines}"
+                    self.logger.warning(f"Truncated caption for YouTube limit: {len(full_caption)} chars")
+                else:
+                    # CTA is too long, skip it for this post
+                    self.logger.warning(f"CTA too long for YouTube ({len(caption_cta)} chars), skipping CTA")
+                    full_caption = universal_caption
+            
+            universal_caption = full_caption
             self.logger.info(f"Added CTA to caption for {username}")
         
         captions = {platform: universal_caption for platform in enabled_platforms}
