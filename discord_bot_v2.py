@@ -3380,8 +3380,16 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.info(f"✅ Guild-specific sync completed for {guild.name}: {len(synced)} commands")
                 print(f'✅ Slash commands synced to {guild.name} ({len(synced)} commands) - commands ready instantly!')
             except Exception as e:
-                self.logger.error(f"Failed to sync commands to guild {guild.name}: {e}")
-                print(f'⚠️ Command sync failed for {guild.name}: {e}')
+                self.logger.error(f"❌ SYNC FAILURE for guild {guild.name} (ID: {guild.id})")
+                self.logger.error(f"   Error type: {type(e).__name__}")
+                self.logger.error(f"   Error message: {e}")
+                if hasattr(e, 'original'):
+                    self.logger.error(f"   Original error: {e.original}")
+                if hasattr(e, '__traceback__'):
+                    import traceback
+                    self.logger.error(f"   Traceback: {''.join(traceback.format_tb(e.__traceback__))}")
+                print(f'❌ SYNC FAILED for {guild.name}: {e}')
+                raise
         
         for guild in self.guilds:
             channel = guild.get_channel(self.allowed_channel_id)
