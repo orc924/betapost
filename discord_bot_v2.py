@@ -963,18 +963,35 @@ class AutoRepostBotV2(commands.Bot):
                     )
                 
                 # Create scheduled post record for tracking
+                from database.models import ScheduledPost, Account
+                from sqlalchemy import text
+                
                 db = SessionLocal()
+                scheduled_post_id = None
                 try:
-                    scheduled_post_id = self.scheduling_queue.add_post(
-                        username=username,
+                    db_account = db.query(Account).filter(Account.username == username).first()
+                    if not db_account:
+                        await interaction.followup.send(f"❌ Account **{username}** not found in database!")
+                        return
+                    
+                    new_post = ScheduledPost(
+                        account_id=db_account.id,
                         drive_file_id=video_file_id,
                         filename=filename,
                         scheduled_at=datetime.utcnow(),
+                        status='processing',
                         platforms=allowed_platforms
                     )
-                    
-                    # Mark as processing
-                    self.scheduling_queue.mark_as_processing(scheduled_post_id)
+                    db.add(new_post)
+                    db.commit()
+                    db.refresh(new_post)
+                    scheduled_post_id = new_post.id
+                    self.logger.info(f"Created instant post record: ID={scheduled_post_id}, file={filename}")
+                except Exception as e:
+                    self.logger.error(f"Failed to create post record: {e}")
+                    db.rollback()
+                    await interaction.followup.send(f"❌ Database error: {str(e)}")
+                    return
                 finally:
                     db.close()
                 
