@@ -493,13 +493,10 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - ultra-fast cached response"""
+        """Autocomplete function for username parameter - instant hardcoded response"""
         try:
-            # Hardcoded fallback for maximum speed (no cache dependency)
-            fallback = ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "aimoneyinfluence", "Ecomchicks", "Katie", "Lauren"]
-            
-            # Use cached list or fallback
-            usernames = self._accounts_cache if self._accounts_cache else fallback
+            # HARDCODED list for instant response (no cache/DB overhead)
+            usernames = ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "aimoneyinfluence", "Ecomchicks", "Katie", "Lauren", "livestreamfailsai"]
             
             # Return max 10 choices for faster response
             if not current:
@@ -509,71 +506,44 @@ class AutoRepostBotV2(commands.Bot):
             current_lower = current.lower()
             filtered = [u for u in usernames if current_lower in u.lower()][:10]
             return [app_commands.Choice(name=u, value=u) for u in filtered]
-        except:
-            # Ultimate fallback - hardcoded list, no logging to avoid delays
-            return [app_commands.Choice(name=u, value=u) for u in ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "Katie", "Lauren"][:10]]
+        except Exception:
+            # Ultimate fallback - return empty to avoid blocking
+            return []
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
         """Autocomplete function for platform parameter - hardcoded, instant"""
-        # Hardcoded list - no I/O, instant response
-        platforms = [
-            ('All Platforms', 'all'),
-            ('TikTok', 'tiktok'),
-            ('YouTube', 'youtube'),
-            ('Instagram', 'instagram'),
-            ('X (Twitter)', 'x'),
-            ('Threads', 'threads')
-        ]
-        
-        if not current:
-            return [app_commands.Choice(name=name, value=value) for name, value in platforms]
-        
-        current_lower = current.lower()
-        return [
-            app_commands.Choice(name=name, value=value)
-            for name, value in platforms
-            if current_lower in name.lower() or current_lower in value.lower()
-        ][:25]
+        try:
+            # Hardcoded list - no I/O, instant response
+            platforms = [
+                ('All Platforms', 'all'),
+                ('TikTok', 'tiktok'),
+                ('YouTube', 'youtube'),
+                ('Instagram', 'instagram'),
+                ('X (Twitter)', 'x'),
+                ('Threads', 'threads')
+            ]
+            
+            if not current:
+                return [app_commands.Choice(name=name, value=value) for name, value in platforms]
+            
+            current_lower = current.lower()
+            return [
+                app_commands.Choice(name=name, value=value)
+                for name, value in platforms
+                if current_lower in name.lower() or current_lower in value.lower()
+            ][:25]
+        except Exception:
+            # Ultimate fallback - return empty to avoid blocking
+            return []
     
     async def filename_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete for filenames - shows files for selected username and platform"""
+        """Autocomplete for filenames - DISABLED for performance (DB queries too slow for Discord's 100ms timeout)"""
         try:
-            # Get the username and platform from the interaction namespace
-            namespace = interaction.namespace
-            username = getattr(namespace, 'username', None)
-            platform = getattr(namespace, 'platform', 'all')
-            
-            if not username:
-                return [app_commands.Choice(name="Select username first", value="")]
-            
-            # Get posts for this user
-            posts = self.scheduling_queue.get_user_scheduled_posts(username)
-            
-            if not posts:
-                return [app_commands.Choice(name="No posts scheduled", value="")]
-            
-            # Filter by platform if not 'all'
-            if platform and platform != 'all':
-                posts = [p for p in posts if platform in p.get('platforms', [])]
-            
-            if not posts:
-                return [app_commands.Choice(name=f"No posts on {platform}", value="")]
-            
-            # Get unique filenames
-            filenames = list(set([p['filename'] for p in posts]))
-            filenames.sort()
-            
-            # Filter by current input
-            if current:
-                current_lower = current.lower()
-                filenames = [f for f in filenames if current_lower in f.lower()]
-            
-            # Return as choices (max 25)
-            return [app_commands.Choice(name=f, value=f) for f in filenames[:25]]
-            
-        except Exception as e:
-            self.logger.error(f"Filename autocomplete error: {e}")
-            return [app_commands.Choice(name="Error loading files", value="")]
+            # Return empty list instantly - autocomplete disabled for performance
+            # Users can type filename manually or use /scheduled to see their posts
+            return []
+        except Exception:
+            return []
     
     async def setup_hook(self):
         """Setup hook to register slash commands"""
