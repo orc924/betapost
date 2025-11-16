@@ -112,11 +112,20 @@ class AccountManager:
     
     def add_account(self, username: str, kpi_limit: Optional[int] = None, instant_folder_id: Optional[str] = None, 
                     scheduled_folder_id: Optional[str] = None, posted_folder_id: Optional[str] = None,
-                    platforms: Optional[List[str]] = None):
+                    platforms: Optional[List[str]] = None, guild_id: Optional[str] = None):
         """Add or update an account (kpi_limit=None means unlimited)"""
         try:
             with SessionLocal() as session:
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if account:
                     account.kpi_limit = kpi_limit if kpi_limit is not None else 10
@@ -124,9 +133,12 @@ class AccountManager:
                     account.scheduled_folder_id = scheduled_folder_id
                     account.posted_folder_id = posted_folder_id
                     account.platforms = platforms or ['tiktok', 'youtube', 'instagram', 'x', 'threads']
+                    if guild_id and account.discord_guild_id is None:
+                        account.discord_guild_id = guild_id
                 else:
                     account = Account(
                         username=username,
+                        discord_guild_id=guild_id,
                         kpi_limit=kpi_limit if kpi_limit is not None else 10,
                         instant_folder_id=instant_folder_id,
                         scheduled_folder_id=scheduled_folder_id,
@@ -137,16 +149,26 @@ class AccountManager:
                 
                 session.commit()
                 limit_str = kpi_limit if kpi_limit is not None else "unlimited"
-                self.logger.info(f"Added/updated account: {username} with KPI limit {limit_str}")
+                guild_str = f" (guild: {guild_id})" if guild_id else " (global)"
+                self.logger.info(f"Added/updated account: {username} with KPI limit {limit_str}{guild_str}")
                 
         except SQLAlchemyError as e:
             self.logger.error(f"Error adding/updating account: {e}")
     
-    def get_account(self, username: str) -> Optional[Dict]:
-        """Get account configuration"""
+    def get_account(self, username: str, guild_id: Optional[str] = None) -> Optional[Dict]:
+        """Get account configuration (guild-scoped with backwards compat for legacy accounts)"""
         try:
             with SessionLocal() as session:
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if account:
                     return {
@@ -156,28 +178,45 @@ class AccountManager:
                         'scheduled_folder_id': account.scheduled_folder_id,
                         'posted_folder_id': account.posted_folder_id,
                         'platforms': account.platforms or ['tiktok', 'youtube', 'instagram', 'x', 'threads'],
-                        'created_at': account.created_at.isoformat()
+                        'created_at': account.created_at.isoformat(),
+                        'discord_guild_id': account.discord_guild_id
                     }
                 return None
         except SQLAlchemyError as e:
             self.logger.error(f"Error getting account: {e}")
             return None
     
-    def list_accounts(self) -> List[str]:
-        """List all registered accounts"""
+    def list_accounts(self, guild_id: Optional[str] = None) -> List[str]:
+        """List all registered accounts (guild-scoped with backwards compat for legacy accounts)"""
         try:
             with SessionLocal() as session:
-                accounts = session.query(Account.username).all()
+                if guild_id:
+                    accounts = session.query(Account.username).filter(
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).all()
+                else:
+                    accounts = session.query(Account.username).filter(
+                        Account.discord_guild_id == None
+                    ).all()
                 return [account.username for account in accounts]
         except SQLAlchemyError as e:
             self.logger.error(f"Error listing accounts: {e}")
             return []
     
-    def set_kpi_limit(self, username: str, limit: int):
-        """Set KPI limit for an account"""
+    def set_kpi_limit(self, username: str, limit: int, guild_id: Optional[str] = None):
+        """Set KPI limit for an account (guild-scoped with backwards compat)"""
         try:
             with SessionLocal() as session:
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if account:
                     account.kpi_limit = limit
@@ -189,16 +228,25 @@ class AccountManager:
             self.logger.error(f"Error setting KPI limit: {e}")
             return False
     
-    def get_kpi_limit(self, username: str) -> Optional[int]:
-        """Get KPI limit for an account"""
-        account = self.get_account(username)
+    def get_kpi_limit(self, username: str, guild_id: Optional[str] = None) -> Optional[int]:
+        """Get KPI limit for an account (guild-scoped with backwards compat)"""
+        account = self.get_account(username, guild_id)
         return account['kpi_limit'] if account else None
     
-    def record_post(self, username: str, platforms: List[str] = None):
+    def record_post(self, username: str, platforms: List[str] = None, guild_id: Optional[str] = None):
         """Record a post timestamp for specific platforms (for 24-hour rolling window)"""
         try:
             with SessionLocal() as session:
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if not account:
                     self.logger.error(f"Account {username} not found")
@@ -217,7 +265,7 @@ class AccountManager:
                     )
                     session.add(metric)
                     
-                    count = self.get_posts_in_last_24h(username, platform)
+                    count = self.get_posts_in_last_24h(username, platform, guild_id)
                     self.logger.info(f"Recorded {platform} post for {username}: {count} {platform} posts in last 24 hours")
                 
                 session.commit()
@@ -225,14 +273,23 @@ class AccountManager:
         except SQLAlchemyError as e:
             self.logger.error(f"Error recording post: {e}")
     
-    def get_posts_in_last_24h(self, username: str, platform: Optional[str] = None) -> int:
-        """Get number of posts in last 24 hours for a platform (or all platforms if None)"""
+    def get_posts_in_last_24h(self, username: str, platform: Optional[str] = None, guild_id: Optional[str] = None) -> int:
+        """Get number of posts in last 24 hours for a platform (or all platforms if None) (guild-scoped)"""
         try:
             with SessionLocal() as session:
                 now = datetime.now(self.ny_tz)
                 cutoff = now - timedelta(hours=24)
                 
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if not account:
                     return 0
@@ -255,8 +312,8 @@ class AccountManager:
             self.logger.error(f"Error getting posts in last 24h: {e}")
             return 0
     
-    def can_post_to_platform(self, username: str, platform: str) -> Tuple[bool, Optional[str]]:
-        """Check if account can post to specific platform based on rolling 24h limit
+    def can_post_to_platform(self, username: str, platform: str, guild_id: Optional[str] = None) -> Tuple[bool, Optional[str]]:
+        """Check if account can post to specific platform based on rolling 24h limit (guild-scoped)
         
         Returns:
             (can_post, skip_reason): (True, None) if can post, (False, reason) if limit reached
@@ -265,7 +322,7 @@ class AccountManager:
         if not platform_limit:
             return (True, None)
         
-        posts_24h = self.get_posts_in_last_24h(username, platform)
+        posts_24h = self.get_posts_in_last_24h(username, platform, guild_id)
         
         if posts_24h >= platform_limit:
             reason = f"{platform.title()} daily limit reached ({posts_24h}/{platform_limit} in 24h)"
@@ -273,9 +330,9 @@ class AccountManager:
         
         return (True, None)
     
-    def get_next_available_slot(self, username: str, platform: str) -> Optional[datetime]:
+    def get_next_available_slot(self, username: str, platform: str, guild_id: Optional[str] = None) -> Optional[datetime]:
         """
-        Calculate when a platform will have an available slot in rolling 24h window.
+        Calculate when a platform will have an available slot in rolling 24h window (guild-scoped).
         
         Logic:
         - Query rolling_metrics for this account/platform
@@ -285,13 +342,23 @@ class AccountManager:
         Args:
             username: The account username
             platform: The platform name (tiktok, youtube, etc.)
+            guild_id: Discord guild ID for scoping (None for legacy accounts)
         
         Returns:
             datetime: When the platform will have space (timezone-aware), or None if can post now
         """
         try:
             with SessionLocal() as session:
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if not account:
                     self.logger.error(f"Account {username} not found")
@@ -326,10 +393,10 @@ class AccountManager:
             self.logger.error(f"Error calculating next available slot: {e}")
             return None
     
-    def can_post(self, username: str, platform: Optional[str] = None) -> bool:
-        """Check if account can post to platform (under KPI limit or unlimited)
+    def can_post(self, username: str, platform: Optional[str] = None, guild_id: Optional[str] = None) -> bool:
+        """Check if account can post to platform (under KPI limit or unlimited) (guild-scoped)
         If platform=None, checks if ANY platform can post"""
-        account = self.get_account(username)
+        account = self.get_account(username, guild_id)
         if not account:
             return False
         
@@ -338,16 +405,16 @@ class AccountManager:
             return True
         
         if platform:
-            posts_last_24h = self.get_posts_in_last_24h(username, platform)
+            posts_last_24h = self.get_posts_in_last_24h(username, platform, guild_id)
             return posts_last_24h < kpi_limit
         else:
             platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
-            return any(self.can_post(username, p) for p in platforms)
+            return any(self.can_post(username, p, guild_id) for p in platforms)
     
-    def get_remaining_posts(self, username: str, platform: Optional[str] = None) -> Optional[int]:
-        """Get remaining posts allowed in 24-hour window for platform (None = unlimited)
+    def get_remaining_posts(self, username: str, platform: Optional[str] = None, guild_id: Optional[str] = None) -> Optional[int]:
+        """Get remaining posts allowed in 24-hour window for platform (None = unlimited) (guild-scoped)
         If platform=None, returns dict with per-platform remaining counts"""
-        account = self.get_account(username)
+        account = self.get_account(username, guild_id)
         if not account:
             return 0
         
@@ -356,18 +423,18 @@ class AccountManager:
             return None
         
         if platform:
-            posts_last_24h = self.get_posts_in_last_24h(username, platform)
+            posts_last_24h = self.get_posts_in_last_24h(username, platform, guild_id)
             return max(0, kpi_limit - posts_last_24h)
         else:
             platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
             return {
-                p: max(0, kpi_limit - self.get_posts_in_last_24h(username, p))
+                p: max(0, kpi_limit - self.get_posts_in_last_24h(username, p, guild_id))
                 for p in platforms
             }
     
-    def get_kpi_status(self, username: str) -> Optional[Dict]:
-        """Get KPI status for an account with per-platform breakdown"""
-        account = self.get_account(username)
+    def get_kpi_status(self, username: str, guild_id: Optional[str] = None) -> Optional[Dict]:
+        """Get KPI status for an account with per-platform breakdown (guild-scoped)"""
+        account = self.get_account(username, guild_id)
         if not account:
             return None
         
@@ -376,7 +443,7 @@ class AccountManager:
         
         platform_status = {}
         for platform in platforms:
-            posts = self.get_posts_in_last_24h(username, platform)
+            posts = self.get_posts_in_last_24h(username, platform, guild_id)
             if kpi_limit is None:
                 platform_status[platform] = {
                     'posts': posts,
@@ -403,14 +470,23 @@ class AccountManager:
             'can_post': any(p['can_post'] for p in platform_status.values())
         }
     
-    def get_oldest_post_time(self, username: str, platform: Optional[str] = None) -> Optional[datetime]:
-        """Get timestamp of oldest post in the 24-hour window (per platform or across all)"""
+    def get_oldest_post_time(self, username: str, platform: Optional[str] = None, guild_id: Optional[str] = None) -> Optional[datetime]:
+        """Get timestamp of oldest post in the 24-hour window (per platform or across all) (guild-scoped)"""
         try:
             with SessionLocal() as session:
                 now = datetime.now(self.ny_tz)
                 cutoff = now - timedelta(hours=24)
                 
-                account = session.query(Account).filter(Account.username == username).first()
+                if guild_id:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                    ).first()
+                else:
+                    account = session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
                 
                 if not account:
                     return None
