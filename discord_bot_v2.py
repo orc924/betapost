@@ -1949,7 +1949,7 @@ class AutoRepostBotV2(commands.Bot):
                 view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz, self)
                 await interaction.followup.send(embed=embed, view=view)
             else:
-                all_posts = self.scheduling_queue.get_pending_posts()
+                all_posts = self.scheduling_queue.get_pending_posts(guild_id)
                 if not all_posts:
                     await interaction.followup.send("📭 No scheduled posts", ephemeral=True)
                     return

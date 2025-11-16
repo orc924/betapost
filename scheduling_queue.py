@@ -739,13 +739,19 @@ class SchedulingQueue:
             self.logger.error(f"Error scheduling posts in database: {e}")
             return []
     
-    def get_pending_posts(self) -> List[Dict]:
-        """Get all pending scheduled posts"""
+    def get_pending_posts(self, guild_id: str = None) -> List[Dict]:
+        """Get all pending scheduled posts, optionally filtered by guild"""
         try:
             with SessionLocal() as session:
-                posts = session.query(ScheduledPost).join(Account).filter(
+                query = session.query(ScheduledPost).join(Account).filter(
                     ScheduledPost.status == 'pending'
-                ).all()
+                )
+                
+                # Filter by guild if provided
+                if guild_id:
+                    query = query.filter(Account.discord_guild_id == guild_id)
+                
+                posts = query.all()
                 
                 result = []
                 for post in posts:
