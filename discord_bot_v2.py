@@ -3010,7 +3010,8 @@ class AutoRepostBotV2(commands.Bot):
                     # Get guild-specific notification channel
                     notification_channel = None
                     if guild_id and guild_id in self.notification_channels:
-                        notification_channel = self.notification_channels[guild_id]
+                        channel_id = self.notification_channels[guild_id]
+                        notification_channel = self.get_channel(channel_id)
                     
                     account = self.account_manager.get_account(username, guild_id)
                     if not account:
