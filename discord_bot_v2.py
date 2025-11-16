@@ -891,6 +891,9 @@ class AutoRepostBotV2(commands.Bot):
             # CRITICAL: Defer IMMEDIATELY before any other logic to prevent Discord timeout
             await interaction.response.defer()
             
+            # Log command invocation
+            self.logger.info(f"📤 /instantpost CALLED: user={interaction.user}, username={username}, platform={platform}, link={drive_link[:50]}...")
+            
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>")
                 return
@@ -966,13 +969,17 @@ class AutoRepostBotV2(commands.Bot):
                 from database.models import ScheduledPost, Account
                 from sqlalchemy import text
                 
+                self.logger.info(f"📝 STEP 1: Creating database record for {filename}")
                 db = SessionLocal()
                 scheduled_post_id = None
                 try:
                     db_account = db.query(Account).filter(Account.username == username).first()
                     if not db_account:
+                        self.logger.error(f"❌ Account {username} not found in database!")
                         await interaction.followup.send(f"❌ Account **{username}** not found in database!")
                         return
+                    
+                    self.logger.info(f"✅ Found account: {username}, ID={db_account.id}")
                     
                     new_post = ScheduledPost(
                         account_id=db_account.id,
@@ -986,9 +993,9 @@ class AutoRepostBotV2(commands.Bot):
                     db.commit()
                     db.refresh(new_post)
                     scheduled_post_id = new_post.id
-                    self.logger.info(f"Created instant post record: ID={scheduled_post_id}, file={filename}")
+                    self.logger.info(f"✅ STEP 1 COMPLETE: Created instant post record ID={scheduled_post_id}, file={filename}, platforms={allowed_platforms}")
                 except Exception as e:
-                    self.logger.error(f"Failed to create post record: {e}")
+                    self.logger.exception(f"❌ STEP 1 FAILED: Database error creating post record")
                     db.rollback()
                     await interaction.followup.send(f"❌ Database error: {str(e)}")
                     return
@@ -999,34 +1006,45 @@ class AutoRepostBotV2(commands.Bot):
                 video_path = os.path.join(downloads_dir, filename)
                 
                 await interaction.followup.send(f"⬇️ Downloading: **{filename}**...")
+                self.logger.info(f"⬇️ STEP 2: Downloading video from Drive, file_id={video_file_id}, dest={video_path}")
                 
                 # Get account folder_id for scoped file search during refresh
                 folder_id = account.get('folder_id') or account.get('drive_folder_id')
                 
                 # Download video with automatic file ID refresh for stale IDs
-                result = self.drive_monitor.download_video(video_file_id, video_path, filename, folder_id)
-                
-                # If file ID was refreshed, update database with fresh ID
-                if result.get('success') and result.get('id_refreshed'):
-                    new_file_id = result['file_id']
-                    self.logger.info(f"File ID was stale. Updated with fresh ID: {new_file_id}")
+                try:
+                    result = self.drive_monitor.download_video(video_file_id, video_path, filename, folder_id)
                     
-                    # Update scheduled post with fresh file ID
-                    with SessionLocal() as db:
-                        scheduled_post = db.query(ScheduledPost).filter(
-                            ScheduledPost.id == scheduled_post_id
-                        ).first()
-                        if scheduled_post:
-                            scheduled_post.drive_file_id = new_file_id
-                            db.commit()
-                            self.logger.info(f"Updated scheduled post {scheduled_post_id} with fresh file ID: {new_file_id}")
-                
-                if not result.get('success'):
-                    self.scheduling_queue.mark_as_failed(scheduled_post_id, "Download failed")
-                    await interaction.followup.send("❌ Failed to download video!")
+                    # If file ID was refreshed, update database with fresh ID
+                    if result.get('success') and result.get('id_refreshed'):
+                        new_file_id = result['file_id']
+                        self.logger.info(f"File ID was stale. Updated with fresh ID: {new_file_id}")
+                        
+                        # Update scheduled post with fresh file ID
+                        with SessionLocal() as db:
+                            scheduled_post = db.query(ScheduledPost).filter(
+                                ScheduledPost.id == scheduled_post_id
+                            ).first()
+                            if scheduled_post:
+                                scheduled_post.drive_file_id = new_file_id
+                                db.commit()
+                                self.logger.info(f"Updated scheduled post {scheduled_post_id} with fresh file ID: {new_file_id}")
+                    
+                    if not result.get('success'):
+                        self.logger.error(f"❌ STEP 2 FAILED: Download returned success=False, result={result}")
+                        self.scheduling_queue.mark_as_failed(scheduled_post_id, "Download failed")
+                        await interaction.followup.send("❌ Failed to download video!")
+                        return
+                    
+                    self.logger.info(f"✅ STEP 2 COMPLETE: Video downloaded successfully to {video_path}")
+                except Exception as e:
+                    self.logger.exception(f"❌ STEP 2 FAILED: Exception during download")
+                    self.scheduling_queue.mark_as_failed(scheduled_post_id, f"Download exception: {str(e)}")
+                    await interaction.followup.send(f"❌ Download error: {str(e)}")
                     return
                 
                 await interaction.followup.send("🎨 Generating AI caption...")
+                self.logger.info(f"🎨 STEP 3: Generating AI captions for {filename}")
                 
                 db = SessionLocal()
                 caption_cta = None
@@ -1037,22 +1055,37 @@ class AutoRepostBotV2(commands.Bot):
                 finally:
                     db.close()
                 
-                captions = self.caption_generator.generate_all_platform_captions(video_path, username, caption_cta)
+                try:
+                    captions = self.caption_generator.generate_all_platform_captions(video_path, username, caption_cta)
+                    self.logger.info(f"✅ STEP 3 COMPLETE: Generated captions for platforms: {list(captions.keys())}")
+                except Exception as e:
+                    self.logger.exception(f"❌ STEP 3 FAILED: Caption generation error")
+                    self.scheduling_queue.mark_as_failed(scheduled_post_id, f"Caption generation failed: {str(e)}")
+                    await interaction.followup.send(f"❌ Caption generation error: {str(e)}")
+                    return
                 
                 if platform != 'all':
                     await interaction.followup.send(f"📤 Uploading to {platform.upper()}...")
                 else:
                     await interaction.followup.send("📤 Uploading to platforms...")
                 
+                self.logger.info(f"📤 STEP 4: Uploading to platforms: {allowed_platforms}")
                 # Use per-platform tracking system
-                result = self.uploader.upload_video(
-                    video_path, 
-                    captions, 
-                    username, 
-                    allowed_platforms,
-                    video_file_id,
-                    scheduled_post_id
-                )
+                try:
+                    result = self.uploader.upload_video(
+                        video_path, 
+                        captions, 
+                        username, 
+                        allowed_platforms,
+                        video_file_id,
+                        scheduled_post_id
+                    )
+                    self.logger.info(f"✅ STEP 4 COMPLETE: Upload finished, result={result}")
+                except Exception as e:
+                    self.logger.exception(f"❌ STEP 4 FAILED: Upload exception")
+                    self.scheduling_queue.mark_as_failed(scheduled_post_id, f"Upload exception: {str(e)}")
+                    await interaction.followup.send(f"❌ Upload error: {str(e)}")
+                    return
                 
                 successful_platforms = result.get('successful_platforms', [])
                 failed_platforms = result.get('failed_platforms', [])
