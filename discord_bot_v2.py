@@ -3000,11 +3000,17 @@ class AutoRepostBotV2(commands.Bot):
                     filename = post['filename']
                     post_id = post['id']
                     scheduled_at = post.get('scheduled_at')
+                    guild_id = post.get('guild_id')
                     
                     # CRITICAL: Mark as processing IMMEDIATELY to prevent race conditions
                     # If this post takes >60 seconds to process, the next scheduler loop
                     # iteration won't pick it up again
                     self.scheduling_queue.mark_as_processing(post_id)
+                    
+                    # Get guild-specific notification channel
+                    notification_channel = None
+                    if guild_id and guild_id in self.notification_channels:
+                        notification_channel = self.notification_channels[guild_id]
                     
                     account = self.account_manager.get_account(username, guild_id)
                     if not account:
@@ -3013,8 +3019,8 @@ class AutoRepostBotV2(commands.Bot):
                     
                     if not self.account_manager.can_post(username):
                         self.scheduling_queue.mark_as_failed(post_id, "KPI limit reached")
-                        if self.notification_channel:
-                            await self.notification_channel.send(
+                        if notification_channel:
+                            await notification_channel.send(
                                 f"⚠️ Skipped scheduled post for **{username}** - KPI limit reached"
                             )
                         continue
@@ -3096,8 +3102,8 @@ class AutoRepostBotV2(commands.Bot):
                             f"Download failed (attempt {current_attempt})"
                         )
                         
-                        if self.notification_channel:
-                            await self.notification_channel.send(
+                        if notification_channel:
+                            await notification_channel.send(
                                 f"❌ **Download failed for {username}**: {filename}\n"
                                 f"Reason: Could not download from Google Drive (file may be deleted)\n"
                                 f"{retry_str}"
@@ -3197,7 +3203,7 @@ class AutoRepostBotV2(commands.Bot):
                         except Exception as cleanup_err:
                             self.logger.error(f"Error in Layer 2 duplicate cleanup: {cleanup_err}")
                         
-                        if self.notification_channel:
+                        if notification_channel:
                             platform_results = result.get('platform_results', {})
                             skip_reasons = result.get('skip_reasons', {})
                             platform_status = self.format_platform_status(
@@ -3208,7 +3214,7 @@ class AutoRepostBotV2(commands.Bot):
                                 username=username
                             )
                             
-                            await self.notification_channel.send(
+                            await notification_channel.send(
                                 f"✅ **Video Posted Successfully!**\n"
                                 f"📹 Filename: {filename}\n"
                                 f"👤 Account: {username}\n\n"
@@ -3245,7 +3251,7 @@ class AutoRepostBotV2(commands.Bot):
                         failed_list = [f['platform'] for f in failed_platforms] if isinstance(failed_platforms[0] if failed_platforms else None, dict) else failed_platforms
                         self.logger.warning(f"⚠️ Partial success for {filename}: {successful_platforms} ✅, {failed_list} ❌")
                         
-                        if self.notification_channel:
+                        if notification_channel:
                             platform_results = result.get('platform_results', {})
                             skip_reasons = result.get('skip_reasons', {})
                             platform_status = self.format_platform_status(
@@ -3256,7 +3262,7 @@ class AutoRepostBotV2(commands.Bot):
                                 username=username
                             )
                             
-                            await self.notification_channel.send(
+                            await notification_channel.send(
                                 f"⚠️ **Partial Upload Success**\n"
                                 f"📹 Filename: {filename}\n"
                                 f"👤 Account: {username}\n\n"
@@ -3268,7 +3274,7 @@ class AutoRepostBotV2(commands.Bot):
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)
                         self.logger.error(f"❌ All platforms failed for {filename}")
                         
-                        if self.notification_channel:
+                        if notification_channel:
                             platform_results = result.get('platform_results', {})
                             skip_reasons = result.get('skip_reasons', {})
                             platform_status = self.format_platform_status(
@@ -3279,7 +3285,7 @@ class AutoRepostBotV2(commands.Bot):
                                 username=username
                             )
                             
-                            await self.notification_channel.send(
+                            await notification_channel.send(
                                 f"❌ **Upload Failed**\n"
                                 f"📹 Filename: {filename}\n"
                                 f"👤 Account: {username}\n\n"
@@ -3290,7 +3296,7 @@ class AutoRepostBotV2(commands.Bot):
                         error_msg = result.get('error', 'Unknown error')
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)
                         
-                        if self.notification_channel:
+                        if notification_channel:
                             # Check if this is an auto_skipped case (all platforms skipped before upload)
                             if result.get('auto_skipped') or result.get('skip_reasons'):
                                 platform_results = result.get('platform_results', {})
@@ -3303,7 +3309,7 @@ class AutoRepostBotV2(commands.Bot):
                                     username=username
                                 )
                                 
-                                await self.notification_channel.send(
+                                await notification_channel.send(
                                     f"⏭️ **Upload Skipped**\n"
                                     f"📹 Filename: {filename}\n"
                                     f"👤 Account: {username}\n\n"
@@ -3311,7 +3317,7 @@ class AutoRepostBotV2(commands.Bot):
                                     f"🔄 Will retry when slots are available"
                                 )
                             else:
-                                await self.notification_channel.send(
+                                await notification_channel.send(
                                     f"❌ **Upload failed for {username}**: {filename}\n"
                                     f"Reason: {error_msg}"
                                 )
@@ -3324,8 +3330,8 @@ class AutoRepostBotV2(commands.Bot):
                 except Exception as e:
                     self.logger.error(f"Error processing scheduled post: {e}")
                     self.scheduling_queue.mark_as_failed(post_id, str(e))
-                    if self.notification_channel:
-                        await self.notification_channel.send(
+                    if notification_channel:
+                        await notification_channel.send(
                             f"❌ **Error processing post for {username}**: {filename}\n"
                             f"Reason: {str(e)}"
                         )

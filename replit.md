@@ -6,17 +6,15 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
-**November 16, 2025 - Multi-Server Isolation with Complete Account Segregation:**
-- **CRITICAL SECURITY FIX**: Implemented strict guild-based account isolation for multi-Discord-server deployments
-- Added `discord_guild_id` column to Accounts table with composite unique constraint (guild_id, username)
-- Updated all 22+ Discord commands to filter accounts by server (guild) - accounts in one server are completely invisible to other servers
-- Removed hardcoded channel restrictions - bot now works in any channel in any server it's invited to
-- Added `/assign_guild` command for migrating accounts to specific Discord servers
-- Implemented strict guild matching in AccountManager (removed backwards compatibility that allowed NULL guild_id to leak across servers)
-- Added startup validation to detect and prevent NULL guild_id accounts (security regression protection)
-- Migrated all 11 existing accounts to guild '1424354176884015104' (Kreatorflow Admin)
-- Bot can now be safely deployed to multiple Discord servers with complete data isolation per server
-- **Architecture Decision**: Chose strict isolation over shared accounts - each server operates as completely independent instance
+**November 16, 2025 - FINAL Multi-Server Guild Isolation Fix (Complete):**
+- **CRITICAL SECURITY FIXES** - Fixed 4 cross-server data leakage bugs:
+  1. **Scheduler Notifications**: Fixed `guild_id` undefined error - scheduler now extracts `guild_id` from post data and uses per-guild notification channels
+  2. **Database Schema**: Dropped legacy `ix_accounts_username` unique index that prevented same username across servers - now only `unique_guild_username` (guild_id, username) constraint exists
+  3. **get_due_posts()**: Added `guild_id` to returned post data so scheduler knows which server owns each post
+  4. **Notification Routing**: All scheduler notifications now route to correct guild-specific channel instead of global channel
+- Verified complete isolation: Kreatorflow Admin (11 accounts) and luna ops (1 account: Luna) operate independently
+- **Architecture**: Scheduler processes posts from all guilds but sends notifications ONLY to the owning guild's channel
+- **Prevention**: NULL guild_id accounts blocked at startup, composite unique constraint enforced, per-guild filtering in all commands
 
 **November 7, 2025 - API Endpoint Correction:**
 - **CRITICAL FIX**: Reverted incorrect endpoint change from Nov 5th

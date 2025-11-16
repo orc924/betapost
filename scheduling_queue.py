@@ -817,6 +817,7 @@ class SchedulingQueue:
                     result.append({
                         'id': str(post.id),
                         'username': post.account.username,
+                        'guild_id': post.account.discord_guild_id,
                         'drive_file_id': post.drive_file_id,
                         'filename': post.filename,
                         'scheduled_at': post.scheduled_at.isoformat(),
