@@ -3565,6 +3565,7 @@ class AutoRepostBotV2(commands.Bot):
         for guild in self.guilds:
             # Find notification channel (prefer configured channel, fallback to "postings" or first available)
             guild_id = str(guild.id)
+            self.logger.info(f"Processing guild: {guild.name} (ID: {guild_id})")
             channel = None
             
             # Try configured channel first
@@ -3592,6 +3593,7 @@ class AutoRepostBotV2(commands.Bot):
                 self.notification_channel = channel
                 
                 accounts = self.account_manager.list_accounts(guild_id)
+                self.logger.info(f"Found {len(accounts)} accounts for guild {guild_id}")
                 
                 embed = discord.Embed(
                     title="🤖 Auto-Repost Bot is LIVE!",
