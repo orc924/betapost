@@ -284,6 +284,7 @@ class AutoRepostBotV2(commands.Bot):
         
         self.monitoring_active = False
         self.notification_channel = None
+        self.notification_channel_id = 1424354176884015104  # #postings channel
         self.ny_tz = pytz.timezone('America/New_York')
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
@@ -3562,13 +3563,30 @@ class AutoRepostBotV2(commands.Bot):
                 raise
         
         for guild in self.guilds:
-            # Find first text channel where bot can send messages
+            # Find notification channel (prefer configured channel, fallback to "postings" or first available)
             guild_id = str(guild.id)
             channel = None
-            for ch in guild.text_channels:
-                if ch.permissions_for(guild.me).send_messages:
-                    channel = ch
-                    break
+            
+            # Try configured channel first
+            configured_channel = guild.get_channel(self.notification_channel_id)
+            if configured_channel and configured_channel.permissions_for(guild.me).send_messages:
+                channel = configured_channel
+                self.logger.info(f"Using configured notification channel: #{channel.name}")
+            else:
+                # Try to find a channel named "postings"
+                for ch in guild.text_channels:
+                    if ch.name == "postings" and ch.permissions_for(guild.me).send_messages:
+                        channel = ch
+                        self.logger.info(f"Found 'postings' channel: #{channel.name} (ID: {channel.id})")
+                        break
+                
+                # Last resort: use first available channel
+                if not channel:
+                    for ch in guild.text_channels:
+                        if ch.permissions_for(guild.me).send_messages:
+                            channel = ch
+                            self.logger.warning(f"Configured channel not found, using fallback: #{channel.name}")
+                            break
             
             if channel:
                 self.notification_channel = channel
