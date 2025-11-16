@@ -1532,6 +1532,77 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"Delete account error: {e}")
                 await interaction.followup.send(f"❌ Error deleting account: {str(e)}")
         
+        @self.tree.command(name="assign_guild", description="Assign legacy accounts to this Discord server (migration tool)")
+        @app_commands.describe(
+            username="Account username to assign to this server",
+            confirm="Type ASSIGN to confirm"
+        )
+        async def assign_guild(interaction: discord.Interaction, username: str, confirm: str):
+            if not interaction.guild_id:
+                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+                return
+            
+            guild_id = str(interaction.guild_id)
+            
+            await interaction.response.defer()
+            
+            if confirm != "ASSIGN":
+                await interaction.followup.send(f"❌ Please type `ASSIGN` exactly to confirm assigning **{username}** to this server")
+                return
+            
+            try:
+                db_session = SessionLocal()
+                try:
+                    # Find account with NULL guild_id
+                    account_db = db_session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == None
+                    ).first()
+                    
+                    if not account_db:
+                        await interaction.followup.send(
+                            f"❌ **{username}** not found or already assigned to a server.\n\n"
+                            f"This command only works for legacy accounts (created before multi-server support)."
+                        )
+                        return
+                    
+                    # Check if username already exists in this guild
+                    existing = db_session.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == guild_id
+                    ).first()
+                    
+                    if existing:
+                        await interaction.followup.send(
+                            f"❌ An account named **{username}** already exists in this server.\n"
+                            f"Choose a different name or delete the existing account first."
+                        )
+                        return
+                    
+                    # Assign to this guild
+                    account_db.discord_guild_id = guild_id
+                    db_session.commit()
+                    
+                    # Reload account manager cache
+                    self.account_manager._load_accounts()
+                    
+                    embed = discord.Embed(
+                        title="✅ Account Assigned",
+                        description=f"**{username}** is now assigned to this Discord server.\n\n"
+                                    f"This account will now only be visible and manageable in this server.",
+                        color=discord.Color.green()
+                    )
+                    embed.add_field(name="Guild ID", value=guild_id, inline=False)
+                    await interaction.followup.send(embed=embed)
+                    self.logger.info(f"Account {username} assigned to guild {guild_id}")
+                
+                finally:
+                    db_session.close()
+            
+            except Exception as e:
+                self.logger.error(f"Assign guild error: {e}")
+                await interaction.followup.send(f"❌ Error assigning account: {str(e)}")
+        
         @self.tree.command(name="diagnostics", description="Test all API keys and connections")
         async def diagnostics(interaction: discord.Interaction):
             if not interaction.guild_id:
