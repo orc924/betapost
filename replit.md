@@ -6,6 +6,18 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
+**November 16, 2025 - Multi-Server Isolation with Complete Account Segregation:**
+- **CRITICAL SECURITY FIX**: Implemented strict guild-based account isolation for multi-Discord-server deployments
+- Added `discord_guild_id` column to Accounts table with composite unique constraint (guild_id, username)
+- Updated all 22+ Discord commands to filter accounts by server (guild) - accounts in one server are completely invisible to other servers
+- Removed hardcoded channel restrictions - bot now works in any channel in any server it's invited to
+- Added `/assign_guild` command for migrating accounts to specific Discord servers
+- Implemented strict guild matching in AccountManager (removed backwards compatibility that allowed NULL guild_id to leak across servers)
+- Added startup validation to detect and prevent NULL guild_id accounts (security regression protection)
+- Migrated all 11 existing accounts to guild '1424354176884015104' (Kreatorflow Admin)
+- Bot can now be safely deployed to multiple Discord servers with complete data isolation per server
+- **Architecture Decision**: Chose strict isolation over shared accounts - each server operates as completely independent instance
+
 **November 7, 2025 - API Endpoint Correction:**
 - **CRITICAL FIX**: Reverted incorrect endpoint change from Nov 5th
 - Correct upload endpoint is `/api/upload` (not `/api/upload_videos` which returns 404)
@@ -47,7 +59,7 @@ The system employs an event-driven monitoring pattern with scheduled polling, pr
 1.  **Google Drive Monitor**: Detects and downloads new video files from monitored Google Drive folders, including recursive subfolder scanning. It excludes "Posted" folders and moves successfully uploaded videos to a "Posted" subfolder. **Automatic Monitoring**: Runs every 10 minutes to scan all accounts' folders for new videos and automatically schedules them - no manual intervention required.
 2.  **AI Caption Generator**: Creates platform-optimized captions using OpenAI GPT-4o-mini and Whisper, supporting 5 configurable brand voice personality types. Supports optional per-account call-to-action (CTA) messages that are automatically appended to all AI-generated captions when configured in the database.
 3.  **Safe Multi-Platform Uploader**: Manages video uploads via the Upload-Post.com API, incorporating shadowban prevention (daily limits, random delays, history tracking). It includes Instagram-specific validation with `ffprobe` and automatic transcoding to 1080x1920 using `ffmpeg` for incompatible videos, providing detailed skip reasons for users.
-4.  **Discord Bot**: The primary user interface for commands (start/stop monitoring, status, history, settings) and real-time notifications. The `/scheduled` command displays individual platform posting times with dual-timezone support (US Eastern and Thailand), showing smart-scheduled retry times when platforms hit daily limits. URLs containing emojis (e.g., TikTok usernames with emojis) are automatically URL-encoded for proper Discord link display while preserving existing percent-encoded sequences. CTA management commands (`/set_cta`, `/view_cta`, `/remove_cta`) allow easy configuration of account-specific call-to-action messages.
+4.  **Discord Bot**: The primary user interface for commands (start/stop monitoring, status, history, settings) and real-time notifications. **Multi-Server Support**: Bot can be safely deployed to multiple Discord servers with complete account isolation - each server only sees and manages its own accounts. The system uses strict guild-based filtering (`discord_guild_id`) to prevent cross-server data leaks. The `/scheduled` command displays individual platform posting times with dual-timezone support (US Eastern and Thailand), showing smart-scheduled retry times when platforms hit daily limits. URLs containing emojis (e.g., TikTok usernames with emojis) are automatically URL-encoded for proper Discord link display while preserving existing percent-encoded sequences. CTA management commands (`/set_cta`, `/view_cta`, `/remove_cta`) allow easy configuration of account-specific call-to-action messages. The `/assign_guild` command allows migrating accounts between Discord servers.
 
 ### Configuration Management
 
@@ -56,7 +68,7 @@ The system supports file-based (`config.json`) and environment-based (`config_re
 ### Data Storage
 
 **PostgreSQL Database**: Serves as the primary persistent storage, ensuring data consistency across deployments. It includes tables for:
--   **Accounts**: Stores account configurations (username, Upload-Post profile name mapping, KPI limits, folder IDs, enabled platforms, optional CTA). The `uploadpost_profile_name` field maps bot usernames to actual Upload-Post.com profiles, ensuring videos post to the correct social media accounts. The `caption_cta` field stores an optional call-to-action message that gets automatically appended to all AI-generated captions for that account.
+-   **Accounts**: Stores account configurations (username, Upload-Post profile name mapping, KPI limits, folder IDs, enabled platforms, optional CTA, Discord server association). The `discord_guild_id` field associates each account with a specific Discord server, enabling complete multi-server isolation. The `uploadpost_profile_name` field maps bot usernames to actual Upload-Post.com profiles, ensuring videos post to the correct social media accounts. The `caption_cta` field stores an optional call-to-action message that gets automatically appended to all AI-generated captions for that account.
 -   **Scheduled Posts**: Manages the video scheduling queue with file IDs, timestamps, status (pending/processing/posted/partial/failed), and platform assignments.
 -   **Posting History**: Records all posted videos with timestamps, platforms, success status, and API responses.
 -   **Rolling Metrics**: Tracks 24-hour post counts per account/platform for KPI enforcement.
