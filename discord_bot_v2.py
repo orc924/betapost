@@ -284,7 +284,11 @@ class AutoRepostBotV2(commands.Bot):
         
         self.monitoring_active = False
         self.notification_channel = None
-        self.notification_channel_id = 1424354176884015104  # #postings channel
+        # Per-guild notification channel mapping
+        self.notification_channels = {
+            '1363075942523736084': 1424354176884015104,  # Kreatorflow Admin -> #postings
+            '1439198772784664660': 1439650703902642348,  # luna ops -> specified channel
+        }
         self.ny_tz = pytz.timezone('America/New_York')
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
@@ -3568,26 +3572,29 @@ class AutoRepostBotV2(commands.Bot):
             self.logger.info(f"Processing guild: {guild.name} (ID: {guild_id})")
             channel = None
             
-            # Try configured channel first
-            configured_channel = guild.get_channel(self.notification_channel_id)
-            if configured_channel and configured_channel.permissions_for(guild.me).send_messages:
-                channel = configured_channel
-                self.logger.info(f"Using configured notification channel: #{channel.name}")
-            else:
-                # Try to find a channel named "postings"
+            # Try guild-specific configured channel first
+            notification_channel_id = self.notification_channels.get(guild_id)
+            if notification_channel_id:
+                configured_channel = guild.get_channel(notification_channel_id)
+                if configured_channel and configured_channel.permissions_for(guild.me).send_messages:
+                    channel = configured_channel
+                    self.logger.info(f"Using guild-specific notification channel: #{channel.name} (ID: {notification_channel_id})")
+            
+            # Fallback: Try to find a channel named "postings"
+            if not channel:
                 for ch in guild.text_channels:
                     if ch.name == "postings" and ch.permissions_for(guild.me).send_messages:
                         channel = ch
                         self.logger.info(f"Found 'postings' channel: #{channel.name} (ID: {channel.id})")
                         break
-                
-                # Last resort: use first available channel
-                if not channel:
-                    for ch in guild.text_channels:
-                        if ch.permissions_for(guild.me).send_messages:
-                            channel = ch
-                            self.logger.warning(f"Configured channel not found, using fallback: #{channel.name}")
-                            break
+            
+            # Last resort: use first available channel
+            if not channel:
+                for ch in guild.text_channels:
+                    if ch.permissions_for(guild.me).send_messages:
+                        channel = ch
+                        self.logger.warning(f"Configured channel not found, using fallback: #{channel.name}")
+                        break
             
             if channel:
                 self.notification_channel = channel
@@ -3664,7 +3671,6 @@ class AutoRepostBotV2(commands.Bot):
                 
                 await channel.send(embed=embed)
                 self.logger.info(f"Sent startup notification to {channel.name}")
-                break
 
 
 def run_bot_v2(config: Dict):
