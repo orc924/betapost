@@ -3562,8 +3562,15 @@ class AutoRepostBotV2(commands.Bot):
                 raise
         
         for guild in self.guilds:
-            channel = guild.get_channel(self.allowed_channel_id)
-            if channel and channel.permissions_for(guild.me).send_messages:
+            # Find first text channel where bot can send messages
+            guild_id = str(guild.id)
+            channel = None
+            for ch in guild.text_channels:
+                if ch.permissions_for(guild.me).send_messages:
+                    channel = ch
+                    break
+            
+            if channel:
                 self.notification_channel = channel
                 
                 accounts = self.account_manager.list_accounts(guild_id)

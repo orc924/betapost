@@ -29,6 +29,7 @@ class AccountManager:
         self.ny_tz = pytz.timezone('Asia/Bangkok')
         
         self._cleanup_old_metrics()
+        self._check_for_null_guild_ids()
     
     def _load_accounts(self) -> Dict:
         """Load account configurations from database"""
@@ -110,6 +111,26 @@ class AccountManager:
         except SQLAlchemyError as e:
             self.logger.error(f"Error cleaning up old metrics: {e}")
     
+    def _check_for_null_guild_ids(self):
+        """Check for and log warning if any accounts have NULL discord_guild_id"""
+        try:
+            with SessionLocal() as session:
+                null_accounts = session.query(Account).filter(
+                    Account.discord_guild_id == None
+                ).all()
+                
+                if null_accounts:
+                    usernames = [acc.username for acc in null_accounts]
+                    self.logger.warning(
+                        f"SECURITY WARNING: Found {len(null_accounts)} account(s) with NULL discord_guild_id: {usernames}. "
+                        "These accounts violate server isolation and should be assigned to a guild."
+                    )
+                else:
+                    self.logger.info("Server isolation check passed: No NULL discord_guild_id accounts found")
+                    
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error checking for NULL guild IDs: {e}")
+    
     def add_account(self, username: str, kpi_limit: Optional[int] = None, instant_folder_id: Optional[str] = None, 
                     scheduled_folder_id: Optional[str] = None, posted_folder_id: Optional[str] = None,
                     platforms: Optional[List[str]] = None, guild_id: Optional[str] = None):
@@ -119,7 +140,7 @@ class AccountManager:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
@@ -156,13 +177,13 @@ class AccountManager:
             self.logger.error(f"Error adding/updating account: {e}")
     
     def get_account(self, username: str, guild_id: Optional[str] = None) -> Optional[Dict]:
-        """Get account configuration (guild-scoped with backwards compat for legacy accounts)"""
+        """Get account configuration (guild-scoped)"""
         try:
             with SessionLocal() as session:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
@@ -187,12 +208,12 @@ class AccountManager:
             return None
     
     def list_accounts(self, guild_id: Optional[str] = None) -> List[str]:
-        """List all registered accounts (guild-scoped with backwards compat for legacy accounts)"""
+        """List all registered accounts (guild-scoped)"""
         try:
             with SessionLocal() as session:
                 if guild_id:
                     accounts = session.query(Account.username).filter(
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).all()
                 else:
                     accounts = session.query(Account.username).filter(
@@ -204,13 +225,13 @@ class AccountManager:
             return []
     
     def set_kpi_limit(self, username: str, limit: int, guild_id: Optional[str] = None):
-        """Set KPI limit for an account (guild-scoped with backwards compat)"""
+        """Set KPI limit for an account (guild-scoped)"""
         try:
             with SessionLocal() as session:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
@@ -229,7 +250,7 @@ class AccountManager:
             return False
     
     def get_kpi_limit(self, username: str, guild_id: Optional[str] = None) -> Optional[int]:
-        """Get KPI limit for an account (guild-scoped with backwards compat)"""
+        """Get KPI limit for an account (guild-scoped)"""
         account = self.get_account(username, guild_id)
         return account['kpi_limit'] if account else None
     
@@ -240,7 +261,7 @@ class AccountManager:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
@@ -283,7 +304,7 @@ class AccountManager:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
@@ -342,7 +363,7 @@ class AccountManager:
         Args:
             username: The account username
             platform: The platform name (tiktok, youtube, etc.)
-            guild_id: Discord guild ID for scoping (None for legacy accounts)
+            guild_id: Discord guild ID for scoping
         
         Returns:
             datetime: When the platform will have space (timezone-aware), or None if can post now
@@ -352,7 +373,7 @@ class AccountManager:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
@@ -480,7 +501,7 @@ class AccountManager:
                 if guild_id:
                     account = session.query(Account).filter(
                         Account.username == username,
-                        (Account.discord_guild_id == guild_id) | (Account.discord_guild_id == None)
+                        Account.discord_guild_id == guild_id
                     ).first()
                 else:
                     account = session.query(Account).filter(
