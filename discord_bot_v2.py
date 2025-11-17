@@ -1854,10 +1854,10 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.followup.send(embed=embed)
         
-        @self.tree.command(name="scheduled", description="View scheduled posts")
+        @self.tree.command(name="posts", description="View scheduled posts")
         @app_commands.describe(username="Account username (leave empty for all)")
         @app_commands.autocomplete(username=self.username_autocomplete)
-        async def scheduled(interaction: discord.Interaction, username: Optional[str] = None):
+        async def posts(interaction: discord.Interaction, username: Optional[str] = None):
             # Defer immediately - handle already acknowledged interactions
             try:
                 if not interaction.response.is_done():
