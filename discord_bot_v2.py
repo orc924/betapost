@@ -493,16 +493,20 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - guild-scoped"""
+        """Autocomplete function for username parameter - guild-scoped (non-blocking)"""
         try:
             if not interaction.guild_id:
-                self.logger.debug("Autocomplete: No guild_id, returning empty")
                 return []
             
             guild_id = str(interaction.guild_id)
-            usernames = self.account_manager.list_accounts(guild_id)
             
-            self.logger.debug(f"Autocomplete: guild_id={guild_id}, found {len(usernames)} accounts: {usernames}")
+            # Run database query in thread pool to avoid blocking async event loop
+            loop = asyncio.get_event_loop()
+            usernames = await loop.run_in_executor(
+                self.executor, 
+                self.account_manager.list_accounts, 
+                guild_id
+            )
             
             if not usernames:
                 return []
