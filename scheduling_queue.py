@@ -1029,14 +1029,19 @@ class SchedulingQueue:
             self.logger.error(f"Error resetting stuck processing posts: {e}")
             return 0
     
-    def get_user_scheduled_posts(self, username: str) -> List[Dict]:
-        """Get scheduled posts for a specific user"""
+    def get_user_scheduled_posts(self, username: str, guild_id: Optional[str] = None) -> List[Dict]:
+        """Get scheduled posts for a specific user (guild-scoped if guild_id provided)"""
         try:
             with SessionLocal() as session:
-                posts = session.query(ScheduledPost).join(Account).filter(
+                query = session.query(ScheduledPost).join(Account).filter(
                     Account.username == username,
                     ScheduledPost.status == 'pending'
-                ).all()
+                )
+                
+                if guild_id:
+                    query = query.filter(Account.discord_guild_id == guild_id)
+                
+                posts = query.all()
                 
                 result = []
                 for post in posts:

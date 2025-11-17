@@ -988,7 +988,10 @@ class AutoRepostBotV2(commands.Bot):
                 db = SessionLocal()
                 scheduled_post_id = None
                 try:
-                    db_account = db.query(Account).filter(Account.username == username).first()
+                    db_account = db.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == guild_id
+                    ).first()
                     if not db_account:
                         self.logger.error(f"❌ Account {username} not found in database!")
                         await interaction.followup.send(f"❌ Account **{username}** not found in database!")
@@ -1064,7 +1067,10 @@ class AutoRepostBotV2(commands.Bot):
                 db = SessionLocal()
                 caption_cta = None
                 try:
-                    account_obj = db.query(Account).filter(Account.username == username).first()
+                    account_obj = db.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == guild_id
+                    ).first()
                     if account_obj:
                         caption_cta = account_obj.caption_cta
                 finally:
@@ -1864,7 +1870,7 @@ class AutoRepostBotV2(commands.Bot):
             guild_id = str(interaction.guild_id)
             
             if username:
-                posts = self.scheduling_queue.get_user_scheduled_posts(username)
+                posts = self.scheduling_queue.get_user_scheduled_posts(username, guild_id)
                 if not posts:
                     await interaction.followup.send(f"📭 No scheduled posts for **{username}**", ephemeral=True)
                     return
@@ -2196,7 +2202,7 @@ class AutoRepostBotV2(commands.Bot):
             await interaction.response.defer()
             
             # Get all posts for this user
-            all_posts = self.scheduling_queue.get_user_scheduled_posts(username)
+            all_posts = self.scheduling_queue.get_user_scheduled_posts(username, guild_id)
             
             if not all_posts:
                 await interaction.followup.send(f"📭 No scheduled posts found for **{username}**", ephemeral=True)
@@ -2424,7 +2430,10 @@ class AutoRepostBotV2(commands.Bot):
             try:
                 db = SessionLocal()
                 try:
-                    account = db.query(Account).filter(Account.username == username).first()
+                    account = db.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == guild_id
+                    ).first()
                     if not account:
                         await interaction.followup.send(f"❌ Account **{username}** not found!")
                         return
@@ -2474,7 +2483,10 @@ class AutoRepostBotV2(commands.Bot):
             try:
                 db = SessionLocal()
                 try:
-                    account = db.query(Account).filter(Account.username == username).first()
+                    account = db.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == guild_id
+                    ).first()
                     if not account:
                         await interaction.followup.send(f"❌ Account **{username}** not found!")
                         return
@@ -2529,7 +2541,10 @@ class AutoRepostBotV2(commands.Bot):
             try:
                 db = SessionLocal()
                 try:
-                    account = db.query(Account).filter(Account.username == username).first()
+                    account = db.query(Account).filter(
+                        Account.username == username,
+                        Account.discord_guild_id == guild_id
+                    ).first()
                     if not account:
                         await interaction.followup.send(f"❌ Account **{username}** not found!")
                         return
