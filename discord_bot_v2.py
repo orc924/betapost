@@ -295,16 +295,6 @@ class AutoRepostBotV2(commands.Bot):
         self.logger = logging.getLogger('AutoRepostBotV2')
         self.executor = ThreadPoolExecutor(max_workers=2)
     
-    async def on_interaction(self, interaction: discord.Interaction):
-        """Global interaction handler - DO NOT defer autocomplete interactions!"""
-        # Autocomplete interactions must respond synchronously - never defer them
-        if interaction.type == discord.InteractionType.autocomplete:
-            # Let the autocomplete handler respond directly
-            await super().on_interaction(interaction)
-            return
-        
-        # For other interaction types, call the parent handler
-        await super().on_interaction(interaction)
     
     def get_platform_specific_times(self, scheduled_post_id: str, platforms: List[str]) -> Dict[str, Optional[datetime]]:
         """Get platform-specific retry times from platform_upload_attempts table
