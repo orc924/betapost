@@ -6,15 +6,22 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
-**November 16, 2025 - FINAL Multi-Server Guild Isolation Fix (Complete):**
-- **CRITICAL SECURITY FIXES** - Fixed 4 cross-server data leakage bugs:
-  1. **Scheduler Notifications**: Fixed `guild_id` undefined error - scheduler now extracts `guild_id` from post data and uses per-guild notification channels
-  2. **Database Schema**: Dropped legacy `ix_accounts_username` unique index that prevented same username across servers - now only `unique_guild_username` (guild_id, username) constraint exists
-  3. **get_due_posts()**: Added `guild_id` to returned post data so scheduler knows which server owns each post
-  4. **Notification Routing**: All scheduler notifications now route to correct guild-specific channel instead of global channel
-- Verified complete isolation: Kreatorflow Admin (11 accounts) and luna ops (1 account: Luna) operate independently
-- **Architecture**: Scheduler processes posts from all guilds but sends notifications ONLY to the owning guild's channel
-- **Prevention**: NULL guild_id accounts blocked at startup, composite unique constraint enforced, per-guild filtering in all commands
+**November 17, 2025 - COMPLETE Multi-Server Guild Isolation Fix:**
+- **FIXED 10 CRITICAL CROSS-SERVER DATA LEAKS**:
+  1. Scheduler Notifications - Fixed guild_id undefined error, scheduler extracts guild_id from post data and uses per-guild notification channels
+  2. Database Schema - Dropped legacy ix_accounts_username unique index that prevented same username across servers
+  3. get_due_posts() - Added guild_id to returned post data so scheduler knows which server owns each post
+  4. Notification Routing - All scheduler notifications route to correct guild-specific channel instead of global channel
+  5. `/scheduled` command - Now filters posts by server (guild_id parameter)
+  6. `/delete_post` command - Now only shows posts from user's server
+  7. `/instant` command - Now only finds accounts from user's server
+  8. `/set_cta` command - Now only modifies accounts from user's server
+  9. `/view_cta` command - Now only shows accounts from user's server
+  10. `/remove_cta` command - Now only manages accounts from user's server
+- **Enhanced Error Handling**: Fixed autocomplete crash in `/scheduled` command that caused interaction timeouts
+- **Server Isolation Verified**: Kreatorflow Admin (11 accounts) and luna ops (1 account: Luna) operate completely independently
+- **Architecture**: Scheduler processes posts from all guilds but sends notifications ONLY to owning guild's channel. All Discord commands filter by guild_id.
+- **Prevention**: NULL guild_id accounts blocked at startup, composite unique constraint enforced, per-guild filtering in ALL commands and queries
 
 **November 7, 2025 - API Endpoint Correction:**
 - **CRITICAL FIX**: Reverted incorrect endpoint change from Nov 5th
