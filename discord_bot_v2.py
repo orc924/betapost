@@ -295,6 +295,17 @@ class AutoRepostBotV2(commands.Bot):
         self.logger = logging.getLogger('AutoRepostBotV2')
         self.executor = ThreadPoolExecutor(max_workers=2)
     
+    async def on_interaction(self, interaction: discord.Interaction):
+        """Global interaction handler - DO NOT defer autocomplete interactions!"""
+        # Autocomplete interactions must respond synchronously - never defer them
+        if interaction.type == discord.InteractionType.autocomplete:
+            # Let the autocomplete handler respond directly
+            await super().on_interaction(interaction)
+            return
+        
+        # For other interaction types, call the parent handler
+        await super().on_interaction(interaction)
+    
     def get_platform_specific_times(self, scheduled_post_id: str, platforms: List[str]) -> Dict[str, Optional[datetime]]:
         """Get platform-specific retry times from platform_upload_attempts table
         
@@ -493,30 +504,23 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - guild-scoped (non-blocking)"""
+        """Autocomplete function for username parameter - guild-scoped (HARDCODED TEST)"""
         try:
             if not interaction.guild_id:
                 return []
             
-            guild_id = str(interaction.guild_id)
-            
-            # Run database query in thread pool to avoid blocking async event loop
-            loop = asyncio.get_event_loop()
-            usernames = await loop.run_in_executor(
-                self.executor, 
-                self.account_manager.list_accounts, 
-                guild_id
-            )
-            
-            if not usernames:
-                return []
-            
-            if not current:
-                return [app_commands.Choice(name=u, value=u) for u in usernames[:25]]
-            
-            current_lower = current.lower()
-            filtered = [u for u in usernames if current_lower in u.lower()][:25]
-            return [app_commands.Choice(name=u, value=u) for u in filtered]
+            # HARDCODED TEST - Return guild-specific usernames instantly without DB
+            if str(interaction.guild_id) == "1439198772784664660":  # luna ops
+                return [app_commands.Choice(name="Luna", value="Luna")]
+            else:  # Kreatorflow Admin (1363075942523736084)
+                usernames = ["Ecomchicks", "Katie", "Lauren", "Melanie", "Vivi", 
+                            "aibrainrottings", "aifunnymeme", "aimemejunkiee", 
+                            "aimoneyinfluence", "kreatorflow", "livestreamfailsai"]
+                if not current:
+                    return [app_commands.Choice(name=u, value=u) for u in usernames]
+                current_lower = current.lower()
+                filtered = [u for u in usernames if current_lower in u.lower()]
+                return [app_commands.Choice(name=u, value=u) for u in filtered]
         except Exception as e:
             self.logger.error(f"Autocomplete error: {e}")
             return []
