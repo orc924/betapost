@@ -3542,15 +3542,22 @@ class AutoRepostBotV2(commands.Bot):
             print(f'🧹 Layer 3 duplicate cleanup task started (runs every 15 minutes)')
         
         
-        print(f'📡 Syncing slash commands to {len(self.guilds)} guild(s)...')
-        self.logger.info(f"Attempting guild sync for {len(self.guilds)} guilds")
+        print(f'📡 Forcing fresh command sync to {len(self.guilds)} guild(s)...')
+        self.logger.info(f"Clearing old commands and syncing fresh for {len(self.guilds)} guilds")
         
         for guild in self.guilds:
             try:
+                # CRITICAL: Clear old cached commands first
+                self.tree.clear_commands(guild=guild)
+                self.logger.info(f"🗑️ Cleared old commands for {guild.name}")
+                
+                # Copy global commands to guild
                 self.tree.copy_global_to(guild=guild)
+                
+                # Sync fresh commands
                 synced = await self.tree.sync(guild=guild)
                 self.logger.info(f"✅ Guild-specific sync completed for {guild.name}: {len(synced)} commands")
-                print(f'✅ Slash commands synced to {guild.name} ({len(synced)} commands) - commands ready instantly!')
+                print(f'✅ Slash commands synced to {guild.name} ({len(synced)} commands) - old cache cleared!')
             except Exception as e:
                 self.logger.error(f"❌ SYNC FAILURE for guild {guild.name} (ID: {guild.id})")
                 self.logger.error(f"   Error type: {type(e).__name__}")
