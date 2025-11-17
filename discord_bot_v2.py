@@ -293,7 +293,8 @@ class AutoRepostBotV2(commands.Bot):
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
         self.logger = logging.getLogger('AutoRepostBotV2')
-        self.executor = ThreadPoolExecutor(max_workers=2)
+        # Increased from 2 to 10 workers to handle concurrent autocomplete requests without queuing
+        self.executor = ThreadPoolExecutor(max_workers=10)
     
     
     def get_platform_specific_times(self, scheduled_post_id: str, platforms: List[str]) -> Dict[str, Optional[datetime]]:
@@ -494,23 +495,30 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - guild-scoped (HARDCODED TEST)"""
+        """Autocomplete function for username parameter - guild-scoped with database lookup"""
         try:
             if not interaction.guild_id:
                 return []
             
-            # HARDCODED TEST - Return guild-specific usernames instantly without DB
-            if str(interaction.guild_id) == "1439198772784664660":  # luna ops
-                return [app_commands.Choice(name="Luna", value="Luna")]
-            else:  # Kreatorflow Admin (1363075942523736084)
-                usernames = ["Ecomchicks", "Katie", "Lauren", "Melanie", "Vivi", 
-                            "aibrainrottings", "aifunnymeme", "aimemejunkiee", 
-                            "aimoneyinfluence", "kreatorflow", "livestreamfailsai"]
-                if not current:
-                    return [app_commands.Choice(name=u, value=u) for u in usernames]
-                current_lower = current.lower()
-                filtered = [u for u in usernames if current_lower in u.lower()]
-                return [app_commands.Choice(name=u, value=u) for u in filtered]
+            guild_id = str(interaction.guild_id)
+            
+            # Run database query in thread pool to avoid blocking async event loop
+            loop = asyncio.get_event_loop()
+            usernames = await loop.run_in_executor(
+                self.executor, 
+                self.account_manager.list_accounts, 
+                guild_id
+            )
+            
+            if not usernames:
+                return []
+            
+            if not current:
+                return [app_commands.Choice(name=u, value=u) for u in usernames[:25]]
+            
+            current_lower = current.lower()
+            filtered = [u for u in usernames if current_lower in u.lower()][:25]
+            return [app_commands.Choice(name=u, value=u) for u in filtered]
         except Exception as e:
             self.logger.error(f"Autocomplete error: {e}")
             return []
