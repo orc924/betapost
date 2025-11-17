@@ -496,10 +496,13 @@ class AutoRepostBotV2(commands.Bot):
         """Autocomplete function for username parameter - guild-scoped"""
         try:
             if not interaction.guild_id:
+                self.logger.debug("Autocomplete: No guild_id, returning empty")
                 return []
             
             guild_id = str(interaction.guild_id)
             usernames = self.account_manager.list_accounts(guild_id)
+            
+            self.logger.debug(f"Autocomplete: guild_id={guild_id}, found {len(usernames)} accounts: {usernames}")
             
             if not usernames:
                 return []
@@ -510,7 +513,8 @@ class AutoRepostBotV2(commands.Bot):
             current_lower = current.lower()
             filtered = [u for u in usernames if current_lower in u.lower()][:25]
             return [app_commands.Choice(name=u, value=u) for u in filtered]
-        except Exception:
+        except Exception as e:
+            self.logger.error(f"Autocomplete error: {e}")
             return []
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
