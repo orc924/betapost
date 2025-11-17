@@ -1860,8 +1860,18 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account username (leave empty for all)")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def scheduled(interaction: discord.Interaction, username: Optional[str] = None):
-            # Defer immediately
-            await interaction.response.defer()
+            # Defer immediately - handle already acknowledged interactions
+            try:
+                if not interaction.response.is_done():
+                    await interaction.response.defer()
+            except Exception as e:
+                self.logger.error(f"Failed to defer /scheduled interaction: {e}")
+                # Try to send error message if not already acknowledged
+                try:
+                    await interaction.response.send_message("❌ Command error - please try again", ephemeral=True)
+                except:
+                    pass
+                return
             
             if not interaction.guild_id:
                 await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
