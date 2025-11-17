@@ -294,10 +294,6 @@ class AutoRepostBotV2(commands.Bot):
         
         self.logger = logging.getLogger('AutoRepostBotV2')
         self.executor = ThreadPoolExecutor(max_workers=2)
-        
-        # Cache for fast autocomplete (updated every 60s)
-        self._accounts_cache = []
-        self._accounts_cache_time = 0
     
     def get_platform_specific_times(self, scheduled_post_id: str, platforms: List[str]) -> Dict[str, Optional[datetime]]:
         """Get platform-specific retry times from platform_upload_attempts table
@@ -3438,23 +3434,6 @@ class AutoRepostBotV2(commands.Bot):
         """Wait until bot is ready before starting cleanup task"""
         await self.wait_until_ready()
     
-    @tasks.loop(seconds=30)
-    async def update_accounts_cache(self):
-        """Background task to update accounts cache for fast autocomplete"""
-        try:
-            db = SessionLocal()
-            try:
-                result = db.execute(text("SELECT username FROM accounts ORDER BY username"))
-                self._accounts_cache = [row[0] for row in result]
-            finally:
-                db.close()
-        except Exception as e:
-            self.logger.error(f"Failed to update accounts cache: {e}")
-    
-    @update_accounts_cache.before_loop
-    async def before_update_accounts_cache(self):
-        """Wait until bot is ready before starting cache update task"""
-        await self.wait_until_ready()
     
     @tasks.loop(minutes=10)
     async def drive_monitor_loop(self):
@@ -3560,22 +3539,6 @@ class AutoRepostBotV2(commands.Bot):
             self.logger.info("🧹 Started Layer 3 periodic duplicate cleanup (runs every 15 minutes)")
             print(f'🧹 Layer 3 duplicate cleanup task started (runs every 15 minutes)')
         
-        # Prime accounts cache immediately on startup
-        try:
-            db = SessionLocal()
-            try:
-                result = db.execute(text("SELECT username FROM accounts ORDER BY username"))
-                self._accounts_cache = [row[0] for row in result]
-                self.logger.info(f"📋 Primed accounts cache with {len(self._accounts_cache)} usernames")
-            finally:
-                db.close()
-        except Exception as e:
-            self.logger.error(f"Failed to prime accounts cache: {e}")
-        
-        # Start accounts cache update task
-        if not self.update_accounts_cache.is_running():
-            self.update_accounts_cache.start()
-            self.logger.info("📋 Started accounts cache update (runs every 30s for fast autocomplete)")
         
         print(f'📡 Syncing slash commands to {len(self.guilds)} guild(s)...')
         self.logger.info(f"Attempting guild sync for {len(self.guilds)} guilds")
