@@ -965,11 +965,11 @@ class AutoRepostBotV2(commands.Bot):
                         f"Continuing with instant post..."
                     )
                 
-                # Create scheduled post record for tracking
+                # Create or update scheduled post record for tracking
                 from database.models import ScheduledPost, Account
                 from sqlalchemy import text
                 
-                self.logger.info(f"📝 STEP 1: Creating database record for {filename}")
+                self.logger.info(f"📝 STEP 1: Creating/updating database record for {filename}")
                 db = SessionLocal()
                 scheduled_post_id = None
                 try:
@@ -981,21 +981,42 @@ class AutoRepostBotV2(commands.Bot):
                     
                     self.logger.info(f"✅ Found account: {username}, ID={db_account.id}")
                     
-                    new_post = ScheduledPost(
-                        account_id=db_account.id,
-                        drive_file_id=video_file_id,
-                        filename=filename,
-                        scheduled_at=datetime.utcnow(),
-                        status='processing',
-                        platforms=allowed_platforms
-                    )
-                    db.add(new_post)
-                    db.commit()
-                    db.refresh(new_post)
-                    scheduled_post_id = new_post.id
-                    self.logger.info(f"✅ STEP 1 COMPLETE: Created instant post record ID={scheduled_post_id}, file={filename}, platforms={allowed_platforms}")
+                    # Check if record already exists (to avoid unique constraint violation)
+                    existing_post = db.query(ScheduledPost).filter(
+                        ScheduledPost.account_id == db_account.id,
+                        ScheduledPost.drive_file_id == video_file_id
+                    ).first()
+                    
+                    if existing_post:
+                        # Update existing record for instant post
+                        self.logger.info(f"📝 Found existing record ID={existing_post.id}, updating for instant post")
+                        existing_post.filename = filename
+                        existing_post.scheduled_at = datetime.utcnow()
+                        existing_post.status = 'processing'
+                        existing_post.platforms = allowed_platforms
+                        existing_post.posted_at = None
+                        existing_post.processing_started_at = None
+                        db.commit()
+                        db.refresh(existing_post)
+                        scheduled_post_id = existing_post.id
+                        self.logger.info(f"✅ STEP 1 COMPLETE: Updated existing post record ID={scheduled_post_id}")
+                    else:
+                        # Create new record
+                        new_post = ScheduledPost(
+                            account_id=db_account.id,
+                            drive_file_id=video_file_id,
+                            filename=filename,
+                            scheduled_at=datetime.utcnow(),
+                            status='processing',
+                            platforms=allowed_platforms
+                        )
+                        db.add(new_post)
+                        db.commit()
+                        db.refresh(new_post)
+                        scheduled_post_id = new_post.id
+                        self.logger.info(f"✅ STEP 1 COMPLETE: Created new post record ID={scheduled_post_id}, file={filename}, platforms={allowed_platforms}")
                 except Exception as e:
-                    self.logger.exception(f"❌ STEP 1 FAILED: Database error creating post record")
+                    self.logger.exception(f"❌ STEP 1 FAILED: Database error creating/updating post record")
                     db.rollback()
                     await interaction.followup.send(f"❌ Database error: {str(e)}")
                     return
