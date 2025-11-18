@@ -140,18 +140,17 @@ class SafeMultiPlatformUploader:
             'action': 'auto_retry'
         }
     
-    def validate_uploadpost_profile(self, username: str, guild_id: Optional[str] = None) -> Dict:
+    def validate_uploadpost_profile(self, username: str) -> Dict:
         """Validate that Upload-Post profile exists and return its status
         
         Args:
             username: Bot account username to check
-            guild_id: Discord guild ID for multi-server support
             
         Returns:
             Dict with 'valid' (bool), 'profile_name' (str), 'error' (str), 'platforms' (list)
         """
         try:
-            account = self.account_manager.get_account(username, guild_id)
+            account = self.account_manager.get_account(username)
             if not account:
                 return {
                     'valid': False,
@@ -967,8 +966,7 @@ class SafeMultiPlatformUploader:
         platforms: List[str] = None,
         drive_file_id: str = None,
         scheduled_post_id: str = None,
-        _accumulated_skipped: List[str] = None,
-        guild_id: Optional[str] = None
+        _accumulated_skipped: List[str] = None
     ) -> Dict:
         """Upload video to multiple platforms with safety checks, auto-retry, and platform fallback
         
@@ -980,7 +978,6 @@ class SafeMultiPlatformUploader:
             drive_file_id: Google Drive file ID
             scheduled_post_id: UUID of scheduled post (for tracking upload date)
             _accumulated_skipped: Internal parameter to track skipped platforms across retries
-            guild_id: Discord guild ID for multi-server support
         """
         try:
             if not os.path.exists(video_path):
@@ -988,7 +985,7 @@ class SafeMultiPlatformUploader:
                 return {'success': False, 'error': 'Video file not found'}
             
             # CRITICAL: Validate Upload-Post profile exists before attempting upload
-            profile_validation = self.validate_uploadpost_profile(username, guild_id)
+            profile_validation = self.validate_uploadpost_profile(username)
             if not profile_validation['valid']:
                 error_msg = profile_validation['error']
                 self.logger.error(f"❌ Upload-Post profile validation failed for {username}: {error_msg}")
@@ -1005,7 +1002,7 @@ class SafeMultiPlatformUploader:
             
             # CRITICAL: Only use platforms that this account actually has configured
             # Get account's configured platforms from database
-            account = self.account_manager.get_account(username, guild_id)
+            account = self.account_manager.get_account(username)
             if account:
                 account_platforms = account.get('platforms', [])
                 # Intersect requested platforms with account's platforms

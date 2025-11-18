@@ -123,10 +123,20 @@ def main():
     print("✅ Directories ready")
     print()
     
-    # Initialize AccountManager (validation checks run in __init__)
-    print("👤 Initializing AccountManager...")
+    # Initialize first account
+    print("👤 Initializing accounts...")
     account_manager = AccountManager()
-    print("✅ AccountManager initialized")
+    
+    # Add default account if not exists
+    if 'aifunnymeme' not in account_manager.list_accounts():
+        account_manager.add_account(
+            username='aifunnymeme',
+            kpi_limit=10,
+            platforms=['tiktok', 'youtube', 'instagram']
+        )
+        print("✅ Initialized account: aifunnymeme (KPI: 10)")
+    else:
+        print("✅ Account 'aifunnymeme' already configured")
     print()
     
     # Start health check server for deployment

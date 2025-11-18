@@ -739,19 +739,13 @@ class SchedulingQueue:
             self.logger.error(f"Error scheduling posts in database: {e}")
             return []
     
-    def get_pending_posts(self, guild_id: str = None) -> List[Dict]:
-        """Get all pending scheduled posts, optionally filtered by guild"""
+    def get_pending_posts(self) -> List[Dict]:
+        """Get all pending scheduled posts"""
         try:
             with SessionLocal() as session:
-                query = session.query(ScheduledPost).join(Account).filter(
+                posts = session.query(ScheduledPost).join(Account).filter(
                     ScheduledPost.status == 'pending'
-                )
-                
-                # Filter by guild if provided
-                if guild_id:
-                    query = query.filter(Account.discord_guild_id == guild_id)
-                
-                posts = query.all()
+                ).all()
                 
                 result = []
                 for post in posts:
@@ -817,7 +811,6 @@ class SchedulingQueue:
                     result.append({
                         'id': str(post.id),
                         'username': post.account.username,
-                        'guild_id': post.account.discord_guild_id,
                         'drive_file_id': post.drive_file_id,
                         'filename': post.filename,
                         'scheduled_at': post.scheduled_at.isoformat(),
@@ -1029,19 +1022,14 @@ class SchedulingQueue:
             self.logger.error(f"Error resetting stuck processing posts: {e}")
             return 0
     
-    def get_user_scheduled_posts(self, username: str, guild_id: Optional[str] = None) -> List[Dict]:
-        """Get scheduled posts for a specific user (guild-scoped if guild_id provided)"""
+    def get_user_scheduled_posts(self, username: str) -> List[Dict]:
+        """Get scheduled posts for a specific user"""
         try:
             with SessionLocal() as session:
-                query = session.query(ScheduledPost).join(Account).filter(
+                posts = session.query(ScheduledPost).join(Account).filter(
                     Account.username == username,
                     ScheduledPost.status == 'pending'
-                )
-                
-                if guild_id:
-                    query = query.filter(Account.discord_guild_id == guild_id)
-                
-                posts = query.all()
+                ).all()
                 
                 result = []
                 for post in posts:

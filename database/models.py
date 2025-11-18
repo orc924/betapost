@@ -10,8 +10,7 @@ class Account(Base):
     __tablename__ = "accounts"
     
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    discord_guild_id = Column(Text, nullable=True, index=True)
-    username = Column(Text, nullable=False, index=True)
+    username = Column(Text, unique=True, nullable=False, index=True)
     uploadpost_profile_name = Column(Text, nullable=True)
     kpi_limit = Column(Integer, nullable=False, default=10)
     instant_folder_id = Column(Text, nullable=True)
@@ -20,10 +19,6 @@ class Account(Base):
     platforms = Column(ARRAY(Text), nullable=False, default=list)
     caption_cta = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
-    
-    __table_args__ = (
-        UniqueConstraint("discord_guild_id", "username", name="unique_guild_username"),
-    )
     
     scheduled_posts = relationship("ScheduledPost", back_populates="account", cascade="all, delete-orphan")
     posting_history = relationship("PostingHistory", back_populates="account", cascade="all, delete-orphan")

@@ -284,18 +284,16 @@ class AutoRepostBotV2(commands.Bot):
         
         self.monitoring_active = False
         self.notification_channel = None
-        # Per-guild notification channel mapping
-        self.notification_channels = {
-            '1363075942523736084': 1424354176884015104,  # Kreatorflow Admin -> #postings
-            '1439198772784664660': 1439650703902642348,  # luna ops -> specified channel
-        }
+        self.allowed_channel_id = 1424354176884015104
         self.ny_tz = pytz.timezone('America/New_York')
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
         self.logger = logging.getLogger('AutoRepostBotV2')
-        # Increased from 2 to 10 workers to handle concurrent autocomplete requests without queuing
-        self.executor = ThreadPoolExecutor(max_workers=10)
-    
+        self.executor = ThreadPoolExecutor(max_workers=2)
+        
+        # Cache for fast autocomplete (updated every 60s)
+        self._accounts_cache = []
+        self._accounts_cache_time = 0
     
     def get_platform_specific_times(self, scheduled_post_id: str, platforms: List[str]) -> Dict[str, Optional[datetime]]:
         """Get platform-specific retry times from platform_upload_attempts table
@@ -495,32 +493,21 @@ class AutoRepostBotV2(commands.Bot):
         return '\n'.join(status_lines)
     
     async def username_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
-        """Autocomplete function for username parameter - guild-scoped with database lookup"""
+        """Autocomplete function for username parameter - instant hardcoded response"""
         try:
-            if not interaction.guild_id:
-                return []
+            # HARDCODED list for instant response (no cache/DB overhead)
+            usernames = ["aifunnymeme", "kreatorflow", "aibrainrottings", "aimemejunkiee", "Vivi", "Melanie", "aimoneyinfluence", "Ecomchicks", "Katie", "Lauren", "livestreamfailsai"]
             
-            guild_id = str(interaction.guild_id)
-            
-            # Run database query in thread pool to avoid blocking async event loop
-            loop = asyncio.get_event_loop()
-            usernames = await loop.run_in_executor(
-                self.executor, 
-                self.account_manager.list_accounts, 
-                guild_id
-            )
-            
-            if not usernames:
-                return []
-            
+            # Return max 10 choices for faster response
             if not current:
-                return [app_commands.Choice(name=u, value=u) for u in usernames[:25]]
+                return [app_commands.Choice(name=u, value=u) for u in usernames[:10]]
             
+            # Simple filter - max 10 results
             current_lower = current.lower()
-            filtered = [u for u in usernames if current_lower in u.lower()][:25]
+            filtered = [u for u in usernames if current_lower in u.lower()][:10]
             return [app_commands.Choice(name=u, value=u) for u in filtered]
-        except Exception as e:
-            self.logger.error(f"Autocomplete error: {e}")
+        except Exception:
+            # Ultimate fallback - return empty to avoid blocking
             return []
     
     async def platform_autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
@@ -564,8 +551,7 @@ class AutoRepostBotV2(commands.Bot):
         @self.command(name='syncnow')
         async def sync_commands(ctx):
             """Force sync slash commands to this server (instant)"""
-            if not ctx.guild:
-                await ctx.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if ctx.channel.id != self.allowed_channel_id:
                 return
             
             try:
@@ -592,17 +578,14 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"❌ Defer failed immediately: {e}")
                 return  # Interaction expired - can't respond
             
-            # Guild validation
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            # Now safe to log
+            self.logger.info(f"📥 SCHEDULE COMMAND: user={username}, platforms={platforms}")
+            
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
-            guild_id = str(interaction.guild_id)
-            
-            # Now safe to log
-            self.logger.info(f"📥 SCHEDULE COMMAND: user={username}, platforms={platforms}, guild={guild_id}")
-            
-            account = self.account_manager.get_account(username, guild_id)
+            account = self.account_manager.get_account(username)
             if not account:
                 await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
                 return
@@ -729,7 +712,7 @@ class AutoRepostBotV2(commands.Bot):
                 
                 # Get minimum remaining across all platforms for scheduling
                 # CRITICAL: Must count BOTH posted AND already-scheduled posts
-                remaining_dict = self.account_manager.get_remaining_posts(username, None, guild_id)
+                remaining_dict = self.account_manager.get_remaining_posts(username)
                 
                 # Count pending scheduled posts for today
                 today_scheduled = self.scheduling_queue.count_scheduled_posts_today(username)
@@ -851,11 +834,9 @@ class AutoRepostBotV2(commands.Bot):
         async def check_video(interaction: discord.Interaction, drive_link: str, username: str):
             await interaction.response.defer()
             
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             try:
                 loop = asyncio.get_event_loop()
@@ -910,16 +891,14 @@ class AutoRepostBotV2(commands.Bot):
             # CRITICAL: Defer IMMEDIATELY before any other logic to prevent Discord timeout
             await interaction.response.defer()
             
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            # Log command invocation
+            self.logger.info(f"📤 /instantpost CALLED: user={interaction.user}, username={username}, platform={platform}, link={drive_link[:50]}...")
+            
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>")
                 return
             
-            guild_id = str(interaction.guild_id)
-            
-            # Log command invocation
-            self.logger.info(f"📤 /instantpost CALLED: user={interaction.user}, username={username}, platform={platform}, guild={guild_id}, link={drive_link[:50]}...")
-            
-            account = self.account_manager.get_account(username, guild_id)
+            account = self.account_manager.get_account(username)
             if not account:
                 await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
                 return
@@ -930,13 +909,13 @@ class AutoRepostBotV2(commands.Bot):
             allowed_platforms = []
             
             for p in target_platforms:
-                if self.account_manager.can_post(username, p, guild_id):
+                if self.account_manager.can_post(username, p):
                     allowed_platforms.append(p)
                 else:
                     blocked_platforms.append(p)
             
             if not allowed_platforms:
-                status = self.account_manager.get_kpi_status(username, guild_id)
+                status = self.account_manager.get_kpi_status(username)
                 kpi_msg = "\n".join([f"{p.capitalize()}: {status['platforms'][p]['posts']}/{status['platforms'][p]['limit']}" for p in blocked_platforms])
                 await interaction.followup.send(f"❌ **{username}** has reached KPI limit for all selected platforms!\n\n{kpi_msg}")
                 return
@@ -994,10 +973,7 @@ class AutoRepostBotV2(commands.Bot):
                 db = SessionLocal()
                 scheduled_post_id = None
                 try:
-                    db_account = db.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == guild_id
-                    ).first()
+                    db_account = db.query(Account).filter(Account.username == username).first()
                     if not db_account:
                         self.logger.error(f"❌ Account {username} not found in database!")
                         await interaction.followup.send(f"❌ Account **{username}** not found in database!")
@@ -1073,10 +1049,7 @@ class AutoRepostBotV2(commands.Bot):
                 db = SessionLocal()
                 caption_cta = None
                 try:
-                    account_obj = db.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == guild_id
-                    ).first()
+                    account_obj = db.query(Account).filter(Account.username == username).first()
                     if account_obj:
                         caption_cta = account_obj.caption_cta
                 finally:
@@ -1104,9 +1077,8 @@ class AutoRepostBotV2(commands.Bot):
                         captions, 
                         username, 
                         allowed_platforms,
-                        drive_file_id=video_file_id,
-                        scheduled_post_id=scheduled_post_id,
-                        guild_id=guild_id
+                        video_file_id,
+                        scheduled_post_id
                     )
                     self.logger.info(f"✅ STEP 4 COMPLETE: Upload finished, result={result}")
                 except Exception as e:
@@ -1123,7 +1095,7 @@ class AutoRepostBotV2(commands.Bot):
                     # Check if all platforms succeeded
                     if len(successful_platforms) == len(allowed_platforms):
                         self.scheduling_queue.mark_as_posted(scheduled_post_id)
-                        self.account_manager.record_post(username, successful_platforms, guild_id)
+                        self.account_manager.record_post(username, successful_platforms)
                         
                         await interaction.followup.send(f"✅ **Posted successfully to ALL platforms: {', '.join(successful_platforms)}**")
                         
@@ -1152,7 +1124,7 @@ class AutoRepostBotV2(commands.Bot):
                             successful_platforms,
                             [{'platform': p.get('platform') if isinstance(p, dict) else p} for p in failed_platforms]
                         )
-                        self.account_manager.record_post(username, successful_platforms, guild_id)
+                        self.account_manager.record_post(username, successful_platforms)
                         
                         await interaction.followup.send(
                             f"⚠️ **Partial Success**\n"
@@ -1205,7 +1177,7 @@ class AutoRepostBotV2(commands.Bot):
                                 
                                 await interaction.followup.send(f"{icon} {emoji} {p_name.capitalize()}: {user_friendly_error} • {retry_str}")
                     
-                    status = self.account_manager.get_kpi_status(username, guild_id)
+                    status = self.account_manager.get_kpi_status(username)
                     # Show per-platform KPI summary
                     kpi_summary = []
                     for p, pstatus in status['platforms'].items():
@@ -1270,16 +1242,14 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account username (leave empty for all accounts)")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def kpi(interaction: discord.Interaction, username: Optional[str] = None):
-            await interaction.response.defer()
-            
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
-            guild_id = str(interaction.guild_id)
+            await interaction.response.defer()
             
             if username:
-                status = self.account_manager.get_kpi_status(username, guild_id)
+                status = self.account_manager.get_kpi_status(username)
                 if not status:
                     await interaction.followup.send(f"❌ Account **{username}** not found.", ephemeral=True)
                     return
@@ -1315,7 +1285,7 @@ class AutoRepostBotV2(commands.Bot):
                 
                 await interaction.followup.send(embed=embed)
             else:
-                accounts = self.account_manager.list_accounts(guild_id)
+                accounts = self.account_manager.list_accounts()
                 if not accounts:
                     await interaction.followup.send("📭 No accounts configured yet.", ephemeral=True)
                     return
@@ -1323,7 +1293,7 @@ class AutoRepostBotV2(commands.Bot):
                 embed = discord.Embed(title="📊 All Account KPIs (Per Platform)", color=discord.Color.blue())
                 
                 for acc in accounts:
-                    status = self.account_manager.get_kpi_status(acc, guild_id)
+                    status = self.account_manager.get_kpi_status(acc)
                     # Build summary line
                     platform_summary = []
                     for platform, pstatus in status['platforms'].items():
@@ -1344,18 +1314,16 @@ class AutoRepostBotV2(commands.Bot):
             limit="Daily post limit (0 for unlimited, 1-100 for limit)"
         )
         async def set_kpi(interaction: discord.Interaction, username: str, limit: int):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             if limit < 0 or limit > 100:
                 await interaction.response.send_message("❌ KPI limit must be between 0 (unlimited) and 100", ephemeral=True)
                 return
             
             kpi_value = None if limit == 0 else limit
-            self.account_manager.add_account(username, kpi_value, guild_id=guild_id)
+            self.account_manager.add_account(username, kpi_value)
             
             limit_text = "Unlimited" if limit == 0 else f"{limit} posts"
             
@@ -1373,15 +1341,13 @@ class AutoRepostBotV2(commands.Bot):
         )
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def set_uploadpost_profile(interaction: discord.Interaction, username: str, uploadpost_profile: str):
-            await interaction.response.defer()
-            
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
             
-            guild_id = str(interaction.guild_id)
+            await interaction.response.defer()
             
-            account = self.account_manager.get_account(username, guild_id)
+            account = self.account_manager.get_account(username)
             if not account:
                 await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
                 return
@@ -1419,22 +1385,20 @@ class AutoRepostBotV2(commands.Bot):
         )
         @app_commands.autocomplete(old_username=self.username_autocomplete)
         async def renameaccount(interaction: discord.Interaction, old_username: str, new_username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
             await interaction.response.defer()
             
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
-                return
-            
-            guild_id = str(interaction.guild_id)
-            
-            # Check if old account exists in this guild
-            old_account = self.account_manager.get_account(old_username, guild_id)
+            # Check if old account exists
+            old_account = self.account_manager.get_account(old_username)
             if not old_account:
-                await interaction.followup.send(f"❌ Account **{old_username}** not found in this server!")
+                await interaction.followup.send(f"❌ Account **{old_username}** not found!")
                 return
             
-            # Check if new username already exists in this guild
-            existing_account = self.account_manager.get_account(new_username, guild_id)
+            # Check if new username already exists
+            existing_account = self.account_manager.get_account(new_username)
             if existing_account:
                 await interaction.followup.send(f"❌ Account **{new_username}** already exists! Please choose a different name.")
                 return
@@ -1493,16 +1457,14 @@ class AutoRepostBotV2(commands.Bot):
         )
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def delete_account(interaction: discord.Interaction, username: str, confirm: str):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
             # Check if account exists
-            account = self.account_manager.get_account(username, guild_id)
+            account = self.account_manager.get_account(username)
             if not account:
                 await interaction.followup.send(f"❌ Account **{username}** not found!")
                 return
@@ -1550,84 +1512,11 @@ class AutoRepostBotV2(commands.Bot):
                 self.logger.error(f"Delete account error: {e}")
                 await interaction.followup.send(f"❌ Error deleting account: {str(e)}")
         
-        @self.tree.command(name="assign_guild", description="Assign legacy accounts to this Discord server (migration tool)")
-        @app_commands.describe(
-            username="Account username to assign to this server",
-            confirm="Type ASSIGN to confirm"
-        )
-        async def assign_guild(interaction: discord.Interaction, username: str, confirm: str):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
-                return
-            
-            guild_id = str(interaction.guild_id)
-            
-            await interaction.response.defer()
-            
-            if confirm != "ASSIGN":
-                await interaction.followup.send(f"❌ Please type `ASSIGN` exactly to confirm assigning **{username}** to this server")
-                return
-            
-            try:
-                db_session = SessionLocal()
-                try:
-                    # Find account with NULL guild_id
-                    account_db = db_session.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == None
-                    ).first()
-                    
-                    if not account_db:
-                        await interaction.followup.send(
-                            f"❌ **{username}** not found or already assigned to a server.\n\n"
-                            f"This command only works for legacy accounts (created before multi-server support)."
-                        )
-                        return
-                    
-                    # Check if username already exists in this guild
-                    existing = db_session.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == guild_id
-                    ).first()
-                    
-                    if existing:
-                        await interaction.followup.send(
-                            f"❌ An account named **{username}** already exists in this server.\n"
-                            f"Choose a different name or delete the existing account first."
-                        )
-                        return
-                    
-                    # Assign to this guild
-                    account_db.discord_guild_id = guild_id
-                    db_session.commit()
-                    
-                    # Reload account manager cache
-                    self.account_manager._load_accounts()
-                    
-                    embed = discord.Embed(
-                        title="✅ Account Assigned",
-                        description=f"**{username}** is now assigned to this Discord server.\n\n"
-                                    f"This account will now only be visible and manageable in this server.",
-                        color=discord.Color.green()
-                    )
-                    embed.add_field(name="Guild ID", value=guild_id, inline=False)
-                    await interaction.followup.send(embed=embed)
-                    self.logger.info(f"Account {username} assigned to guild {guild_id}")
-                
-                finally:
-                    db_session.close()
-            
-            except Exception as e:
-                self.logger.error(f"Assign guild error: {e}")
-                await interaction.followup.send(f"❌ Error assigning account: {str(e)}")
-        
         @self.tree.command(name="diagnostics", description="Test all API keys and connections")
         async def diagnostics(interaction: discord.Interaction):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
@@ -1749,11 +1638,9 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="errors", description="View current platform errors and retry status")
         async def errors(interaction: discord.Interaction):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
@@ -1863,31 +1750,19 @@ class AutoRepostBotV2(commands.Bot):
             
             await interaction.followup.send(embed=embed)
         
-        @self.tree.command(name="posts", description="View scheduled posts")
+        @self.tree.command(name="scheduled", description="View scheduled posts")
         @app_commands.describe(username="Account username (leave empty for all)")
         @app_commands.autocomplete(username=self.username_autocomplete)
-        async def posts(interaction: discord.Interaction, username: Optional[str] = None):
-            # Defer immediately - handle already acknowledged interactions
-            try:
-                if not interaction.response.is_done():
-                    await interaction.response.defer()
-            except Exception as e:
-                self.logger.error(f"Failed to defer /scheduled interaction: {e}")
-                # Try to send error message if not already acknowledged
-                try:
-                    await interaction.response.send_message("❌ Command error - please try again", ephemeral=True)
-                except:
-                    pass
-                return
+        async def scheduled(interaction: discord.Interaction, username: Optional[str] = None):
+            # Defer immediately
+            await interaction.response.defer()
             
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             if username:
-                posts = self.scheduling_queue.get_user_scheduled_posts(username, guild_id)
+                posts = self.scheduling_queue.get_user_scheduled_posts(username)
                 if not posts:
                     await interaction.followup.send(f"📭 No scheduled posts for **{username}**", ephemeral=True)
                     return
@@ -1972,7 +1847,7 @@ class AutoRepostBotV2(commands.Bot):
                 view = ScheduleView(posts_sorted, username, self.ny_tz, self.bangkok_tz, self)
                 await interaction.followup.send(embed=embed, view=view)
             else:
-                all_posts = self.scheduling_queue.get_pending_posts(guild_id)
+                all_posts = self.scheduling_queue.get_pending_posts()
                 if not all_posts:
                     await interaction.followup.send("📭 No scheduled posts", ephemeral=True)
                     return
@@ -2026,15 +1901,13 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="status", description="View system status")
         async def status(interaction: discord.Interaction):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
-            accounts = self.account_manager.list_accounts(guild_id)
+            accounts = self.account_manager.list_accounts()
             all_pending = self.scheduling_queue.get_pending_posts()
             
             embed = discord.Embed(
@@ -2059,7 +1932,7 @@ class AutoRepostBotV2(commands.Bot):
                         if not account_config:
                             continue
                         
-                        status = self.account_manager.get_kpi_status(acc, guild_id)
+                        status = self.account_manager.get_kpi_status(acc)
                         scheduled_today = self.scheduling_queue.count_scheduled_posts_today(acc)
                         
                         # Show enhanced per-platform summary
@@ -2099,11 +1972,9 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="debug_duplicates", description="[DEBUG] Check for duplicate file IDs in schedule")
         async def debug_duplicates(interaction: discord.Interaction):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
@@ -2163,11 +2034,9 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="debug_logs", description="[DEBUG] Show recent system logs")
         async def debug_logs(interaction: discord.Interaction):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
@@ -2210,16 +2079,14 @@ class AutoRepostBotV2(commands.Bot):
             filenames=self.filename_autocomplete
         )
         async def delete_post(interaction: discord.Interaction, username: str, platform: str, filenames: str):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
             # Get all posts for this user
-            all_posts = self.scheduling_queue.get_user_scheduled_posts(username, guild_id)
+            all_posts = self.scheduling_queue.get_user_scheduled_posts(username)
             
             if not all_posts:
                 await interaction.followup.send(f"📭 No scheduled posts found for **{username}**", ephemeral=True)
@@ -2306,11 +2173,9 @@ class AutoRepostBotV2(commands.Bot):
             await interaction.response.defer()
             
             # Channel check after defer
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             loop = asyncio.get_event_loop()
             count = await loop.run_in_executor(
@@ -2336,11 +2201,9 @@ class AutoRepostBotV2(commands.Bot):
             await interaction.response.defer()
             
             # Channel check after defer
-            if not interaction.guild_id:
-                await interaction.followup.send("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
@@ -2368,11 +2231,9 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account to sync (leave empty for all accounts)")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def sync_platforms(interaction: discord.Interaction, username: Optional[str] = None):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
@@ -2403,7 +2264,7 @@ class AutoRepostBotV2(commands.Bot):
                     await interaction.followup.send(f"❌ Could not detect platforms for **{username}**. Check Upload-Post connection.")
             else:
                 # Sync all accounts
-                accounts = self.account_manager.list_accounts(guild_id)
+                accounts = self.account_manager.list_accounts()
                 results = []
                 
                 for acc in accounts:
@@ -2436,21 +2297,16 @@ class AutoRepostBotV2(commands.Bot):
         )
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def set_cta(interaction: discord.Interaction, username: str, cta_message: str):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
             try:
                 db = SessionLocal()
                 try:
-                    account = db.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == guild_id
-                    ).first()
+                    account = db.query(Account).filter(Account.username == username).first()
                     if not account:
                         await interaction.followup.send(f"❌ Account **{username}** not found!")
                         return
@@ -2489,21 +2345,16 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account username")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def view_cta(interaction: discord.Interaction, username: str):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
             try:
                 db = SessionLocal()
                 try:
-                    account = db.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == guild_id
-                    ).first()
+                    account = db.query(Account).filter(Account.username == username).first()
                     if not account:
                         await interaction.followup.send(f"❌ Account **{username}** not found!")
                         return
@@ -2547,21 +2398,16 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(username="Account username")
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def remove_cta(interaction: discord.Interaction, username: str):
-            if not interaction.guild_id:
-                await interaction.response.send_message("❌ This command must be used in a server, not in DMs.", ephemeral=True)
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
                 return
-            
-            guild_id = str(interaction.guild_id)
             
             await interaction.response.defer()
             
             try:
                 db = SessionLocal()
                 try:
-                    account = db.query(Account).filter(
-                        Account.username == username,
-                        Account.discord_guild_id == guild_id
-                    ).first()
+                    account = db.query(Account).filter(Account.username == username).first()
                     if not account:
                         await interaction.followup.send(f"❌ Account **{username}** not found!")
                         return
@@ -2689,7 +2535,7 @@ class AutoRepostBotV2(commands.Bot):
                             f"📊 Attempt {attempt_number + 1}/5"
                         )
                     
-                    account = self.account_manager.get_account(username, guild_id)
+                    account = self.account_manager.get_account(username)
                     if not account:
                         self.logger.error(f"Account {username} not found for retry")
                         continue
@@ -2732,21 +2578,15 @@ class AutoRepostBotV2(commands.Bot):
                     )
                     
                     single_platform = [platform]
-                    
-                    def upload_with_params():
-                        return self.uploader.upload_video(
-                            video_path,
-                            captions,
-                            username,
-                            single_platform,
-                            drive_file_id=file_id,
-                            scheduled_post_id=scheduled_post_id,
-                            guild_id=guild_id
-                        )
-                    
                     result = await loop.run_in_executor(
                         self.executor,
-                        upload_with_params
+                        self.uploader.upload_video,
+                        video_path,
+                        captions,
+                        username,
+                        single_platform,
+                        file_id,
+                        scheduled_post_id
                     )
                     
                     successful_platforms = result.get('successful_platforms', [])
@@ -2769,7 +2609,7 @@ class AutoRepostBotV2(commands.Bot):
                                     
                                     if all_successful:
                                         self.scheduling_queue.mark_as_posted(scheduled_post_id)
-                                        self.account_manager.record_post(username, [platform], guild_id)
+                                        self.account_manager.record_post(username, [platform])
                                         self.logger.info(f"✅ All platforms now successful for {filename}, marked as posted")
                                         
                                         # Move to "Posted" folder since all platforms succeeded
@@ -2816,7 +2656,7 @@ class AutoRepostBotV2(commands.Bot):
                                             successful_platforms, 
                                             [{'platform': p} for p in remaining_failed]
                                         )
-                                        self.account_manager.record_post(username, [platform], guild_id)
+                                        self.account_manager.record_post(username, [platform])
                                         self.logger.info(
                                             f"✅ Platform {platform} succeeded for {filename}, "
                                             f"but still waiting for: {remaining_failed}"
@@ -3038,28 +2878,21 @@ class AutoRepostBotV2(commands.Bot):
                     filename = post['filename']
                     post_id = post['id']
                     scheduled_at = post.get('scheduled_at')
-                    guild_id = post.get('guild_id')
                     
                     # CRITICAL: Mark as processing IMMEDIATELY to prevent race conditions
                     # If this post takes >60 seconds to process, the next scheduler loop
                     # iteration won't pick it up again
                     self.scheduling_queue.mark_as_processing(post_id)
                     
-                    # Get guild-specific notification channel
-                    notification_channel = None
-                    if guild_id and guild_id in self.notification_channels:
-                        channel_id = self.notification_channels[guild_id]
-                        notification_channel = self.get_channel(channel_id)
-                    
-                    account = self.account_manager.get_account(username, guild_id)
+                    account = self.account_manager.get_account(username)
                     if not account:
                         self.scheduling_queue.mark_as_failed(post_id, "Account not found")
                         continue
                     
                     if not self.account_manager.can_post(username):
                         self.scheduling_queue.mark_as_failed(post_id, "KPI limit reached")
-                        if notification_channel:
-                            await notification_channel.send(
+                        if self.notification_channel:
+                            await self.notification_channel.send(
                                 f"⚠️ Skipped scheduled post for **{username}** - KPI limit reached"
                             )
                         continue
@@ -3141,8 +2974,8 @@ class AutoRepostBotV2(commands.Bot):
                             f"Download failed (attempt {current_attempt})"
                         )
                         
-                        if notification_channel:
-                            await notification_channel.send(
+                        if self.notification_channel:
+                            await self.notification_channel.send(
                                 f"❌ **Download failed for {username}**: {filename}\n"
                                 f"Reason: Could not download from Google Drive (file may be deleted)\n"
                                 f"{retry_str}"
@@ -3170,7 +3003,7 @@ class AutoRepostBotV2(commands.Bot):
                     # If post doesn't have platforms field (legacy posts), fall back to account platforms
                     post_platforms = post.get('platforms')
                     if post_platforms is None:
-                        account = self.account_manager.get_account(username, guild_id)
+                        account = self.account_manager.get_account(username)
                         post_platforms = account.get('platforms', []) if account else []
                     
                     # FINAL DUPLICATE CHECK - Right before upload
@@ -3193,20 +3026,15 @@ class AutoRepostBotV2(commands.Bot):
                                 self.scheduling_queue.mark_as_posted(post_id)
                                 continue  # Skip to next post
                     
-                    def upload_with_params():
-                        return self.uploader.upload_video(
-                            video_path,
-                            captions,
-                            username,
-                            post_platforms,
-                            drive_file_id=file_id,
-                            scheduled_post_id=post_id,
-                            guild_id=guild_id
-                        )
-                    
                     result = await loop.run_in_executor(
                         self.executor,
-                        upload_with_params
+                        self.uploader.upload_video,
+                        video_path,
+                        captions,
+                        username,
+                        post_platforms,
+                        file_id,
+                        post_id
                     )
                     
                     successful_platforms = result.get('successful_platforms', [])
@@ -3247,7 +3075,7 @@ class AutoRepostBotV2(commands.Bot):
                         except Exception as cleanup_err:
                             self.logger.error(f"Error in Layer 2 duplicate cleanup: {cleanup_err}")
                         
-                        if notification_channel:
+                        if self.notification_channel:
                             platform_results = result.get('platform_results', {})
                             skip_reasons = result.get('skip_reasons', {})
                             platform_status = self.format_platform_status(
@@ -3258,7 +3086,7 @@ class AutoRepostBotV2(commands.Bot):
                                 username=username
                             )
                             
-                            await notification_channel.send(
+                            await self.notification_channel.send(
                                 f"✅ **Video Posted Successfully!**\n"
                                 f"📹 Filename: {filename}\n"
                                 f"👤 Account: {username}\n\n"
@@ -3295,7 +3123,7 @@ class AutoRepostBotV2(commands.Bot):
                         failed_list = [f['platform'] for f in failed_platforms] if isinstance(failed_platforms[0] if failed_platforms else None, dict) else failed_platforms
                         self.logger.warning(f"⚠️ Partial success for {filename}: {successful_platforms} ✅, {failed_list} ❌")
                         
-                        if notification_channel:
+                        if self.notification_channel:
                             platform_results = result.get('platform_results', {})
                             skip_reasons = result.get('skip_reasons', {})
                             platform_status = self.format_platform_status(
@@ -3306,7 +3134,7 @@ class AutoRepostBotV2(commands.Bot):
                                 username=username
                             )
                             
-                            await notification_channel.send(
+                            await self.notification_channel.send(
                                 f"⚠️ **Partial Upload Success**\n"
                                 f"📹 Filename: {filename}\n"
                                 f"👤 Account: {username}\n\n"
@@ -3318,7 +3146,7 @@ class AutoRepostBotV2(commands.Bot):
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)
                         self.logger.error(f"❌ All platforms failed for {filename}")
                         
-                        if notification_channel:
+                        if self.notification_channel:
                             platform_results = result.get('platform_results', {})
                             skip_reasons = result.get('skip_reasons', {})
                             platform_status = self.format_platform_status(
@@ -3329,7 +3157,7 @@ class AutoRepostBotV2(commands.Bot):
                                 username=username
                             )
                             
-                            await notification_channel.send(
+                            await self.notification_channel.send(
                                 f"❌ **Upload Failed**\n"
                                 f"📹 Filename: {filename}\n"
                                 f"👤 Account: {username}\n\n"
@@ -3340,7 +3168,7 @@ class AutoRepostBotV2(commands.Bot):
                         error_msg = result.get('error', 'Unknown error')
                         self.scheduling_queue.mark_as_failed(post_id, error_msg)
                         
-                        if notification_channel:
+                        if self.notification_channel:
                             # Check if this is an auto_skipped case (all platforms skipped before upload)
                             if result.get('auto_skipped') or result.get('skip_reasons'):
                                 platform_results = result.get('platform_results', {})
@@ -3353,7 +3181,7 @@ class AutoRepostBotV2(commands.Bot):
                                     username=username
                                 )
                                 
-                                await notification_channel.send(
+                                await self.notification_channel.send(
                                     f"⏭️ **Upload Skipped**\n"
                                     f"📹 Filename: {filename}\n"
                                     f"👤 Account: {username}\n\n"
@@ -3361,7 +3189,7 @@ class AutoRepostBotV2(commands.Bot):
                                     f"🔄 Will retry when slots are available"
                                 )
                             else:
-                                await notification_channel.send(
+                                await self.notification_channel.send(
                                     f"❌ **Upload failed for {username}**: {filename}\n"
                                     f"Reason: {error_msg}"
                                 )
@@ -3374,8 +3202,8 @@ class AutoRepostBotV2(commands.Bot):
                 except Exception as e:
                     self.logger.error(f"Error processing scheduled post: {e}")
                     self.scheduling_queue.mark_as_failed(post_id, str(e))
-                    if notification_channel:
-                        await notification_channel.send(
+                    if self.notification_channel:
+                        await self.notification_channel.send(
                             f"❌ **Error processing post for {username}**: {filename}\n"
                             f"Reason: {str(e)}"
                         )
@@ -3456,6 +3284,23 @@ class AutoRepostBotV2(commands.Bot):
         """Wait until bot is ready before starting cleanup task"""
         await self.wait_until_ready()
     
+    @tasks.loop(seconds=30)
+    async def update_accounts_cache(self):
+        """Background task to update accounts cache for fast autocomplete"""
+        try:
+            db = SessionLocal()
+            try:
+                result = db.execute(text("SELECT username FROM accounts ORDER BY username"))
+                self._accounts_cache = [row[0] for row in result]
+            finally:
+                db.close()
+        except Exception as e:
+            self.logger.error(f"Failed to update accounts cache: {e}")
+    
+    @update_accounts_cache.before_loop
+    async def before_update_accounts_cache(self):
+        """Wait until bot is ready before starting cache update task"""
+        await self.wait_until_ready()
     
     @tasks.loop(minutes=10)
     async def drive_monitor_loop(self):
@@ -3463,16 +3308,14 @@ class AutoRepostBotV2(commands.Bot):
         try:
             self.logger.info("🔍 Checking Google Drive for new videos across all accounts...")
             
-            # Background task checks all accounts across all guilds
-            accounts = self.account_manager.list_accounts(guild_id=None)
+            accounts = self.account_manager.list_accounts()
             total_new = 0
             
             for username in accounts:
                 try:
                     await asyncio.sleep(0.5)
                     
-                    # Get account without guild filtering for background monitoring
-                    account = self.account_manager.get_account(username, guild_id=None)
+                    account = self.account_manager.get_account(username)
                     if not account:
                         continue
                     
@@ -3561,23 +3404,32 @@ class AutoRepostBotV2(commands.Bot):
             self.logger.info("🧹 Started Layer 3 periodic duplicate cleanup (runs every 15 minutes)")
             print(f'🧹 Layer 3 duplicate cleanup task started (runs every 15 minutes)')
         
+        # Prime accounts cache immediately on startup
+        try:
+            db = SessionLocal()
+            try:
+                result = db.execute(text("SELECT username FROM accounts ORDER BY username"))
+                self._accounts_cache = [row[0] for row in result]
+                self.logger.info(f"📋 Primed accounts cache with {len(self._accounts_cache)} usernames")
+            finally:
+                db.close()
+        except Exception as e:
+            self.logger.error(f"Failed to prime accounts cache: {e}")
         
-        print(f'📡 Forcing fresh command sync to {len(self.guilds)} guild(s)...')
-        self.logger.info(f"Clearing old commands and syncing fresh for {len(self.guilds)} guilds")
+        # Start accounts cache update task
+        if not self.update_accounts_cache.is_running():
+            self.update_accounts_cache.start()
+            self.logger.info("📋 Started accounts cache update (runs every 30s for fast autocomplete)")
+        
+        print(f'📡 Syncing slash commands to {len(self.guilds)} guild(s)...')
+        self.logger.info(f"Attempting guild sync for {len(self.guilds)} guilds")
         
         for guild in self.guilds:
             try:
-                # CRITICAL: Clear old cached commands first
-                self.tree.clear_commands(guild=guild)
-                self.logger.info(f"🗑️ Cleared old commands for {guild.name}")
-                
-                # Copy global commands to guild
                 self.tree.copy_global_to(guild=guild)
-                
-                # Sync fresh commands
                 synced = await self.tree.sync(guild=guild)
                 self.logger.info(f"✅ Guild-specific sync completed for {guild.name}: {len(synced)} commands")
-                print(f'✅ Slash commands synced to {guild.name} ({len(synced)} commands) - old cache cleared!')
+                print(f'✅ Slash commands synced to {guild.name} ({len(synced)} commands) - commands ready instantly!')
             except Exception as e:
                 self.logger.error(f"❌ SYNC FAILURE for guild {guild.name} (ID: {guild.id})")
                 self.logger.error(f"   Error type: {type(e).__name__}")
@@ -3591,40 +3443,11 @@ class AutoRepostBotV2(commands.Bot):
                 raise
         
         for guild in self.guilds:
-            # Find notification channel (prefer configured channel, fallback to "postings" or first available)
-            guild_id = str(guild.id)
-            self.logger.info(f"Processing guild: {guild.name} (ID: {guild_id})")
-            channel = None
-            
-            # Try guild-specific configured channel first
-            notification_channel_id = self.notification_channels.get(guild_id)
-            if notification_channel_id:
-                configured_channel = guild.get_channel(notification_channel_id)
-                if configured_channel and configured_channel.permissions_for(guild.me).send_messages:
-                    channel = configured_channel
-                    self.logger.info(f"Using guild-specific notification channel: #{channel.name} (ID: {notification_channel_id})")
-            
-            # Fallback: Try to find a channel named "postings"
-            if not channel:
-                for ch in guild.text_channels:
-                    if ch.name == "postings" and ch.permissions_for(guild.me).send_messages:
-                        channel = ch
-                        self.logger.info(f"Found 'postings' channel: #{channel.name} (ID: {channel.id})")
-                        break
-            
-            # Last resort: use first available channel
-            if not channel:
-                for ch in guild.text_channels:
-                    if ch.permissions_for(guild.me).send_messages:
-                        channel = ch
-                        self.logger.warning(f"Configured channel not found, using fallback: #{channel.name}")
-                        break
-            
-            if channel:
+            channel = guild.get_channel(self.allowed_channel_id)
+            if channel and channel.permissions_for(guild.me).send_messages:
                 self.notification_channel = channel
                 
-                accounts = self.account_manager.list_accounts(guild_id)
-                self.logger.info(f"Found {len(accounts)} accounts for guild {guild_id}")
+                accounts = self.account_manager.list_accounts()
                 
                 embed = discord.Embed(
                     title="🤖 Auto-Repost Bot is LIVE!",
@@ -3695,6 +3518,7 @@ class AutoRepostBotV2(commands.Bot):
                 
                 await channel.send(embed=embed)
                 self.logger.info(f"Sent startup notification to {channel.name}")
+                break
 
 
 def run_bot_v2(config: Dict):
