@@ -1104,8 +1104,9 @@ class AutoRepostBotV2(commands.Bot):
                         captions, 
                         username, 
                         allowed_platforms,
-                        video_file_id,
-                        scheduled_post_id
+                        drive_file_id=video_file_id,
+                        scheduled_post_id=scheduled_post_id,
+                        guild_id=guild_id
                     )
                     self.logger.info(f"✅ STEP 4 COMPLETE: Upload finished, result={result}")
                 except Exception as e:
@@ -2731,15 +2732,21 @@ class AutoRepostBotV2(commands.Bot):
                     )
                     
                     single_platform = [platform]
+                    
+                    def upload_with_params():
+                        return self.uploader.upload_video(
+                            video_path,
+                            captions,
+                            username,
+                            single_platform,
+                            drive_file_id=file_id,
+                            scheduled_post_id=scheduled_post_id,
+                            guild_id=guild_id
+                        )
+                    
                     result = await loop.run_in_executor(
                         self.executor,
-                        self.uploader.upload_video,
-                        video_path,
-                        captions,
-                        username,
-                        single_platform,
-                        file_id,
-                        scheduled_post_id
+                        upload_with_params
                     )
                     
                     successful_platforms = result.get('successful_platforms', [])
@@ -3186,15 +3193,20 @@ class AutoRepostBotV2(commands.Bot):
                                 self.scheduling_queue.mark_as_posted(post_id)
                                 continue  # Skip to next post
                     
+                    def upload_with_params():
+                        return self.uploader.upload_video(
+                            video_path,
+                            captions,
+                            username,
+                            post_platforms,
+                            drive_file_id=file_id,
+                            scheduled_post_id=post_id,
+                            guild_id=guild_id
+                        )
+                    
                     result = await loop.run_in_executor(
                         self.executor,
-                        self.uploader.upload_video,
-                        video_path,
-                        captions,
-                        username,
-                        post_platforms,
-                        file_id,
-                        post_id
+                        upload_with_params
                     )
                     
                     successful_platforms = result.get('successful_platforms', [])
