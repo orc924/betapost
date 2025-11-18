@@ -1105,7 +1105,8 @@ class AutoRepostBotV2(commands.Bot):
                         username, 
                         allowed_platforms,
                         video_file_id,
-                        scheduled_post_id
+                        scheduled_post_id,
+                        guild_id=guild_id
                     )
                     self.logger.info(f"✅ STEP 4 COMPLETE: Upload finished, result={result}")
                 except Exception as e:
