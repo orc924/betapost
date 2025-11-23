@@ -24,6 +24,7 @@ from scheduling_queue import SchedulingQueue
 from retry_manager import RetryManager
 from database import SessionLocal, ScheduledPost, Account, PlatformUploadAttempt, PostingHistory
 from sqlalchemy import text, and_, func
+from sqlalchemy.orm.attributes import flag_modified
 
 
 class ScheduleView(View):
@@ -2460,6 +2461,142 @@ class AutoRepostBotV2(commands.Bot):
             except Exception as e:
                 self.logger.error(f"Error removing CTA: {e}")
                 await interaction.followup.send(f"❌ Error removing CTA: {str(e)}")
+        
+        @self.tree.command(name="set_platform_limit", description="Set daily post limit for a specific platform")
+        @app_commands.describe(
+            username="Account username",
+            platform="Platform name (tiktok, instagram, youtube, x, threads)",
+            limit="Daily post limit (number of posts per 24 hours)"
+        )
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        @app_commands.choices(platform=[
+            app_commands.Choice(name="TikTok", value="tiktok"),
+            app_commands.Choice(name="Instagram", value="instagram"),
+            app_commands.Choice(name="YouTube", value="youtube"),
+            app_commands.Choice(name="X (Twitter)", value="x"),
+            app_commands.Choice(name="Threads", value="threads")
+        ])
+        async def set_platform_limit(interaction: discord.Interaction, username: str, platform: str, limit: int):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            if limit < 1:
+                await interaction.followup.send("❌ Limit must be at least 1 post per day!")
+                return
+            
+            try:
+                db = SessionLocal()
+                try:
+                    account = db.query(Account).filter(Account.username == username).first()
+                    if not account:
+                        await interaction.followup.send(f"❌ Account **{username}** not found!")
+                        return
+                    
+                    # Initialize platform_limits if None
+                    if account.platform_limits is None:
+                        account.platform_limits = {}
+                    
+                    # Update the specific platform limit (create new dict for JSONB change tracking)
+                    updated_limits = dict(account.platform_limits)
+                    updated_limits[platform] = limit
+                    account.platform_limits = updated_limits
+                    flag_modified(account, 'platform_limits')
+                    db.commit()
+                    
+                    # Get all current limits for display
+                    all_limits = account.platform_limits.copy()
+                    
+                    embed = discord.Embed(
+                        title="✅ Platform Limit Set Successfully",
+                        description=f"Updated {platform.upper()} limit for **{username}**",
+                        color=discord.Color.green()
+                    )
+                    embed.add_field(name="Account", value=username, inline=False)
+                    embed.add_field(name="Platform", value=platform.upper(), inline=True)
+                    embed.add_field(name="Daily Limit", value=f"{limit} posts/24h", inline=True)
+                    
+                    # Show all platform limits
+                    limits_text = "\n".join([
+                        f"**{p.upper()}**: {l} posts/24h" 
+                        for p, l in sorted(all_limits.items())
+                    ]) or "No platform-specific limits set"
+                    embed.add_field(name="All Platform Limits", value=limits_text, inline=False)
+                    embed.add_field(
+                        name="Fallback",
+                        value=f"Platforms without specific limits use account limit: **{account.kpi_limit} posts/24h**",
+                        inline=False
+                    )
+                    
+                    await interaction.followup.send(embed=embed)
+                    
+                finally:
+                    db.close()
+            except Exception as e:
+                self.logger.error(f"Error setting platform limit: {e}")
+                await interaction.followup.send(f"❌ Error setting platform limit: {str(e)}")
+        
+        @self.tree.command(name="view_platform_limits", description="View daily post limits for all platforms")
+        @app_commands.describe(username="Account username")
+        @app_commands.autocomplete(username=self.username_autocomplete)
+        async def view_platform_limits(interaction: discord.Interaction, username: str):
+            if interaction.channel_id != self.allowed_channel_id:
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                return
+            
+            await interaction.response.defer()
+            
+            try:
+                db = SessionLocal()
+                try:
+                    account = db.query(Account).filter(Account.username == username).first()
+                    if not account:
+                        await interaction.followup.send(f"❌ Account **{username}** not found!")
+                        return
+                    
+                    embed = discord.Embed(
+                        title=f"📊 Platform Limits for {username}",
+                        description="Daily post limits per platform (24-hour rolling window)",
+                        color=discord.Color.blue()
+                    )
+                    
+                    embed.add_field(name="Account", value=username, inline=False)
+                    embed.add_field(name="Default Account Limit", value=f"{account.kpi_limit} posts/24h", inline=False)
+                    
+                    # Show platform-specific limits
+                    if account.platform_limits:
+                        limits_text = "\n".join([
+                            f"**{p.upper()}**: {l} posts/24h" 
+                            for p, l in sorted(account.platform_limits.items())
+                        ])
+                        embed.add_field(name="Platform-Specific Limits", value=limits_text, inline=False)
+                    else:
+                        embed.add_field(
+                            name="Platform-Specific Limits", 
+                            value="❌ No platform-specific limits configured",
+                            inline=False
+                        )
+                    
+                    # Show connected platforms
+                    if account.platforms:
+                        platforms_text = ", ".join([p.upper() for p in account.platforms])
+                        embed.add_field(name="Connected Platforms", value=platforms_text, inline=False)
+                    
+                    embed.add_field(
+                        name="How It Works",
+                        value="Platforms with specific limits use those values. Others fall back to the account limit.",
+                        inline=False
+                    )
+                    
+                    await interaction.followup.send(embed=embed)
+                    
+                finally:
+                    db.close()
+            except Exception as e:
+                self.logger.error(f"Error viewing platform limits: {e}")
+                await interaction.followup.send(f"❌ Error viewing platform limits: {str(e)}")
         
         await self.tree.sync()
         self.logger.info("Slash commands synced with Discord")

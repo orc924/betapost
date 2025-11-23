@@ -152,6 +152,7 @@ class AccountManager:
                     return {
                         'username': account.username,
                         'kpi_limit': account.kpi_limit,
+                        'platform_limits': account.platform_limits or {},
                         'instant_folder_id': account.instant_folder_id,
                         'scheduled_folder_id': account.scheduled_folder_id,
                         'posted_folder_id': account.posted_folder_id,
@@ -326,6 +327,13 @@ class AccountManager:
             self.logger.error(f"Error calculating next available slot: {e}")
             return None
     
+    def get_platform_limit(self, account: Dict, platform: str) -> Optional[int]:
+        """Get the daily limit for a specific platform (uses platform_limits or falls back to kpi_limit)"""
+        platform_limits = account.get('platform_limits', {})
+        if platform_limits and platform in platform_limits:
+            return platform_limits[platform]
+        return account.get('kpi_limit')
+    
     def can_post(self, username: str, platform: Optional[str] = None) -> bool:
         """Check if account can post to platform (under KPI limit or unlimited)
         If platform=None, checks if ANY platform can post"""
@@ -333,13 +341,12 @@ class AccountManager:
         if not account:
             return False
         
-        kpi_limit = account['kpi_limit']
-        if kpi_limit is None:
-            return True
-        
         if platform:
+            platform_limit = self.get_platform_limit(account, platform)
+            if platform_limit is None:
+                return True
             posts_last_24h = self.get_posts_in_last_24h(username, platform)
-            return posts_last_24h < kpi_limit
+            return posts_last_24h < platform_limit
         else:
             platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
             return any(self.can_post(username, p) for p in platforms)
@@ -351,19 +358,23 @@ class AccountManager:
         if not account:
             return 0
         
-        kpi_limit = account['kpi_limit']
-        if kpi_limit is None:
-            return None
-        
         if platform:
+            platform_limit = self.get_platform_limit(account, platform)
+            if platform_limit is None:
+                return None
             posts_last_24h = self.get_posts_in_last_24h(username, platform)
-            return max(0, kpi_limit - posts_last_24h)
+            return max(0, platform_limit - posts_last_24h)
         else:
             platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
-            return {
-                p: max(0, kpi_limit - self.get_posts_in_last_24h(username, p))
-                for p in platforms
-            }
+            result = {}
+            for p in platforms:
+                platform_limit = self.get_platform_limit(account, p)
+                if platform_limit is None:
+                    result[p] = None
+                else:
+                    posts_last_24h = self.get_posts_in_last_24h(username, p)
+                    result[p] = max(0, platform_limit - posts_last_24h)
+            return result
     
     def get_kpi_status(self, username: str) -> Optional[Dict]:
         """Get KPI status for an account with per-platform breakdown"""
@@ -377,7 +388,9 @@ class AccountManager:
         platform_status = {}
         for platform in platforms:
             posts = self.get_posts_in_last_24h(username, platform)
-            if kpi_limit is None:
+            platform_limit = self.get_platform_limit(account, platform)
+            
+            if platform_limit is None:
                 platform_status[platform] = {
                     'posts': posts,
                     'limit': 'Unlimited',
@@ -385,12 +398,12 @@ class AccountManager:
                     'can_post': True
                 }
             else:
-                remaining = max(0, kpi_limit - posts)
+                remaining = max(0, platform_limit - posts)
                 platform_status[platform] = {
                     'posts': posts,
-                    'limit': kpi_limit,
+                    'limit': platform_limit,
                     'remaining': remaining,
-                    'can_post': posts < kpi_limit
+                    'can_post': posts < platform_limit
                 }
         
         total_posts = sum(p['posts'] for p in platform_status.values())

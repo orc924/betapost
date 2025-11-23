@@ -318,15 +318,20 @@ class SafeMultiPlatformUploader:
         if username:
             account = self.account_manager.get_account(username)
             if account:
-                kpi_limit = account.get('kpi_limit', 10)
                 remaining = self.account_manager.get_remaining_posts(username)
                 if isinstance(remaining, dict):
                     platform_remaining = remaining.get(platform, 0)
+                    
+                    # None means unlimited for this platform
+                    if platform_remaining is None:
+                        return True
+                    
                     can_post = platform_remaining > 0
                     if not can_post:
-                        posts_today = kpi_limit - platform_remaining if kpi_limit else 0
+                        platform_limit = self.account_manager.get_platform_limit(account, platform)
+                        posts_today = platform_limit - platform_remaining if platform_limit else 0
                         self.logger.warning(
-                            f"Daily limit reached for {platform}: {posts_today}/{kpi_limit}"
+                            f"Daily limit reached for {platform}: {posts_today}/{platform_limit}"
                         )
                     return can_post
         
@@ -1543,20 +1548,22 @@ class SafeMultiPlatformUploader:
         """Get posting statistics for today (legacy - use AccountManager instead)"""
         stats = {}
         
-        kpi_limit = 10
+        account = None
         if username:
             account = self.account_manager.get_account(username)
-            if account:
-                kpi_limit = account.get('kpi_limit', 10)
         
         for platform in self.enabled_platforms:
             posts_today = self._get_posts_today(platform)
             
+            platform_limit = 10
+            if account:
+                platform_limit = self.account_manager.get_platform_limit(account, platform) or 10
+            
             stats[platform] = {
                 'posts_today': posts_today,
-                'daily_limit': kpi_limit,
-                'remaining': kpi_limit - posts_today,
-                'can_post': posts_today < kpi_limit
+                'daily_limit': platform_limit,
+                'remaining': platform_limit - posts_today,
+                'can_post': posts_today < platform_limit
             }
         
         return stats
