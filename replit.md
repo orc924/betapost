@@ -6,6 +6,15 @@ This project is a multi-account automated video distribution system for content 
 
 ## Recent Changes
 
+**November 23, 2025 - Platform-Specific KPI Limits:**
+- **NEW FEATURE**: Individual platform daily posting limits - set different limits per platform (e.g., TikTok: 10, Instagram: 15, YouTube: 20)
+- Added `platform_limits` JSONB field to Account database model for storing per-platform daily limits
+- New Discord commands: `/set_platform_limit` and `/view_platform_limits` for managing platform-specific KPI caps
+- Updated AccountManager and SafeMultiPlatformUploader to prioritize platform_limits over account-level kpi_limit
+- Platforms without specific limits fall back to account-level kpi_limit
+- Unlimited platforms supported by setting platform limit to null/None
+- Full JSONB change tracking with flag_modified() ensures database persistence
+
 **November 7, 2025 - API Endpoint Correction:**
 - **CRITICAL FIX**: Reverted incorrect endpoint change from Nov 5th
 - Correct upload endpoint is `/api/upload` (not `/api/upload_videos` which returns 404)
@@ -47,7 +56,7 @@ The system employs an event-driven monitoring pattern with scheduled polling, pr
 1.  **Google Drive Monitor**: Detects and downloads new video files from monitored Google Drive folders, including recursive subfolder scanning. It excludes "Posted" folders and moves successfully uploaded videos to a "Posted" subfolder. **Automatic Monitoring**: Runs every 10 minutes to scan all accounts' folders for new videos and automatically schedules them - no manual intervention required.
 2.  **AI Caption Generator**: Creates platform-optimized captions using OpenAI GPT-4o-mini and Whisper, supporting 5 configurable brand voice personality types. Supports optional per-account call-to-action (CTA) messages that are automatically appended to all AI-generated captions when configured in the database.
 3.  **Safe Multi-Platform Uploader**: Manages video uploads via the Upload-Post.com API, incorporating shadowban prevention (daily limits, random delays, history tracking). It includes Instagram-specific validation with `ffprobe` and automatic transcoding to 1080x1920 using `ffmpeg` for incompatible videos, providing detailed skip reasons for users.
-4.  **Discord Bot**: The primary user interface for commands (start/stop monitoring, status, history, settings) and real-time notifications. The `/scheduled` command displays individual platform posting times with dual-timezone support (US Eastern and Thailand), showing smart-scheduled retry times when platforms hit daily limits. URLs containing emojis (e.g., TikTok usernames with emojis) are automatically URL-encoded for proper Discord link display while preserving existing percent-encoded sequences. CTA management commands (`/set_cta`, `/view_cta`, `/remove_cta`) allow easy configuration of account-specific call-to-action messages.
+4.  **Discord Bot**: The primary user interface for commands (start/stop monitoring, status, history, settings) and real-time notifications. The `/scheduled` command displays individual platform posting times with dual-timezone support (US Eastern and Thailand), showing smart-scheduled retry times when platforms hit daily limits. URLs containing emojis (e.g., TikTok usernames with emojis) are automatically URL-encoded for proper Discord link display while preserving existing percent-encoded sequences. CTA management commands (`/set_cta`, `/view_cta`, `/remove_cta`) allow easy configuration of account-specific call-to-action messages. Platform KPI commands (`/set_platform_limit`, `/view_platform_limits`) enable individual daily posting limits per platform (e.g., TikTok: 10 posts/24h, Instagram: 15 posts/24h), with fallback to account-level limits for platforms without specific caps.
 
 ### Configuration Management
 
@@ -56,7 +65,7 @@ The system supports file-based (`config.json`) and environment-based (`config_re
 ### Data Storage
 
 **PostgreSQL Database**: Serves as the primary persistent storage, ensuring data consistency across deployments. It includes tables for:
--   **Accounts**: Stores account configurations (username, Upload-Post profile name mapping, KPI limits, folder IDs, enabled platforms, optional CTA). The `uploadpost_profile_name` field maps bot usernames to actual Upload-Post.com profiles, ensuring videos post to the correct social media accounts. The `caption_cta` field stores an optional call-to-action message that gets automatically appended to all AI-generated captions for that account.
+-   **Accounts**: Stores account configurations (username, Upload-Post profile name mapping, KPI limits, platform-specific limits, folder IDs, enabled platforms, optional CTA). The `uploadpost_profile_name` field maps bot usernames to actual Upload-Post.com profiles, ensuring videos post to the correct social media accounts. The `caption_cta` field stores an optional call-to-action message that gets automatically appended to all AI-generated captions for that account. The `platform_limits` JSONB field stores per-platform daily posting limits (e.g., {"tiktok": 10, "instagram": 15}) that override the account-level `kpi_limit` for specific platforms.
 -   **Scheduled Posts**: Manages the video scheduling queue with file IDs, timestamps, status (pending/processing/posted/partial/failed), and platform assignments.
 -   **Posting History**: Records all posted videos with timestamps, platforms, success status, and API responses.
 -   **Rolling Metrics**: Tracks 24-hour post counts per account/platform for KPI enforcement.
