@@ -568,7 +568,7 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(
             drive_link="Google Drive folder/file link",
             username="Upload-Post account username",
-            platforms="Platform to post to (default: all)"
+            platforms="Platforms to post to (default: all). Use 'all,-tiktok' to exclude TikTok, or 'instagram,youtube' for specific platforms"
         )
         @app_commands.autocomplete(username=self.username_autocomplete, platforms=self.platform_autocomplete)
         async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
@@ -620,19 +620,60 @@ class AutoRepostBotV2(commands.Bot):
             if platforms == 'all':
                 target_platforms = account_platforms
             else:
-                # Parse comma-separated platforms (e.g., "tiktok,instagram,youtube")
-                requested_platforms = [p.strip().lower() for p in platforms.split(',')]
+                # Parse comma-separated platforms with exclusion support
+                # Examples: "tiktok,instagram" OR "all,-tiktok" OR "-tiktok,-instagram"
+                parts = [p.strip().lower() for p in platforms.split(',')]
                 
-                # Validate all requested platforms are enabled for this account
-                invalid_platforms = [p for p in requested_platforms if p not in account_platforms]
-                if invalid_platforms:
-                    await interaction.followup.send(
-                        f"❌ Platform(s) **{', '.join(invalid_platforms)}** not enabled for **{username}**.\n"
-                        f"Enabled platforms: {', '.join(account_platforms)}\n\n"
-                        f"💡 Tip: Use comma-separated values like 'tiktok,instagram' or 'all' for all platforms"
-                    )
-                    return
-                target_platforms = requested_platforms
+                # Separate includes and excludes
+                include_platforms = []
+                exclude_platforms = []
+                use_all = False
+                
+                for part in parts:
+                    if part == 'all':
+                        use_all = True
+                    elif part.startswith('-'):
+                        # Exclusion: -tiktok means exclude TikTok
+                        exclude_platforms.append(part[1:])
+                    else:
+                        include_platforms.append(part)
+                
+                # If any exclusions are present, start with all platforms
+                if exclude_platforms and not include_platforms:
+                    use_all = True
+                
+                if use_all:
+                    # Start with all account platforms, then remove exclusions
+                    target_platforms = [p for p in account_platforms if p not in exclude_platforms]
+                    
+                    # Validate exclusions are valid platform names
+                    invalid_excludes = [p for p in exclude_platforms if p not in ['tiktok', 'youtube', 'instagram', 'x', 'threads']]
+                    if invalid_excludes:
+                        await interaction.followup.send(
+                            f"❌ Unknown platform(s) to exclude: **{', '.join(invalid_excludes)}**\n"
+                            f"Valid platforms: tiktok, youtube, instagram, x, threads\n\n"
+                            f"💡 Example: `all,-tiktok` or `all,-tiktok,-instagram`"
+                        )
+                        return
+                    
+                    if not target_platforms:
+                        await interaction.followup.send(
+                            f"❌ You excluded all platforms! Nothing left to post to.\n"
+                            f"Account platforms: {', '.join(account_platforms)}\n"
+                            f"Excluded: {', '.join(exclude_platforms)}"
+                        )
+                        return
+                else:
+                    # Specific platforms requested
+                    invalid_platforms = [p for p in include_platforms if p not in account_platforms]
+                    if invalid_platforms:
+                        await interaction.followup.send(
+                            f"❌ Platform(s) **{', '.join(invalid_platforms)}** not enabled for **{username}**.\n"
+                            f"Enabled platforms: {', '.join(account_platforms)}\n\n"
+                            f"💡 Tip: Use 'all,-tiktok' to exclude TikTok, or 'instagram,youtube' for specific platforms"
+                        )
+                        return
+                    target_platforms = include_platforms
             
             try:
                 # Run blocking Google Drive operations in background thread
@@ -886,14 +927,14 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(
             drive_link="Google Drive file link",
             username="Upload-Post account username (type manually: aifunnymeme, kreatorflow, etc.)",
-            platform="Platform to post to: all, tiktok, youtube, instagram, x, threads (default: all)"
+            platforms="Platforms to post to (default: all). Use 'all,-tiktok' to exclude TikTok, or 'instagram,youtube' for specific platforms"
         )
-        async def instantpost(interaction: discord.Interaction, drive_link: str, username: str, platform: str = 'all'):
+        async def instantpost(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
             # CRITICAL: Defer IMMEDIATELY before any other logic to prevent Discord timeout
             await interaction.response.defer()
             
             # Log command invocation
-            self.logger.info(f"📤 /instantpost CALLED: user={interaction.user}, username={username}, platform={platform}, link={drive_link[:50]}...")
+            self.logger.info(f"📤 /instantpost CALLED: user={interaction.user}, username={username}, platforms={platforms}, link={drive_link[:50]}...")
             
             if interaction.channel_id != self.allowed_channel_id:
                 await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>")
@@ -904,8 +945,59 @@ class AutoRepostBotV2(commands.Bot):
                 await interaction.followup.send(f"❌ Account **{username}** not found. Use `/set_kpi {username} <limit>` first.")
                 return
             
-            # Check KPI limits for target platforms
-            target_platforms = [platform] if platform != 'all' else account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
+            # Parse platforms with exclusion support (same logic as /schedule)
+            account_platforms = account.get('platforms', ['tiktok', 'youtube', 'instagram', 'x', 'threads'])
+            
+            if platforms == 'all':
+                target_platforms = account_platforms
+            else:
+                # Parse comma-separated platforms with exclusion support
+                parts = [p.strip().lower() for p in platforms.split(',')]
+                
+                include_platforms = []
+                exclude_platforms = []
+                use_all = False
+                
+                for part in parts:
+                    if part == 'all':
+                        use_all = True
+                    elif part.startswith('-'):
+                        exclude_platforms.append(part[1:])
+                    else:
+                        include_platforms.append(part)
+                
+                if exclude_platforms and not include_platforms:
+                    use_all = True
+                
+                if use_all:
+                    target_platforms = [p for p in account_platforms if p not in exclude_platforms]
+                    
+                    invalid_excludes = [p for p in exclude_platforms if p not in ['tiktok', 'youtube', 'instagram', 'x', 'threads']]
+                    if invalid_excludes:
+                        await interaction.followup.send(
+                            f"❌ Unknown platform(s) to exclude: **{', '.join(invalid_excludes)}**\n"
+                            f"Valid platforms: tiktok, youtube, instagram, x, threads\n\n"
+                            f"💡 Example: `all,-tiktok` or `-tiktok,-instagram`"
+                        )
+                        return
+                    
+                    if not target_platforms:
+                        await interaction.followup.send(
+                            f"❌ You excluded all platforms! Nothing left to post to.\n"
+                            f"Account platforms: {', '.join(account_platforms)}\n"
+                            f"Excluded: {', '.join(exclude_platforms)}"
+                        )
+                        return
+                else:
+                    invalid_platforms = [p for p in include_platforms if p not in account_platforms]
+                    if invalid_platforms:
+                        await interaction.followup.send(
+                            f"❌ Platform(s) **{', '.join(invalid_platforms)}** not enabled for **{username}**.\n"
+                            f"Enabled platforms: {', '.join(account_platforms)}\n\n"
+                            f"💡 Tip: Use 'all,-tiktok' to exclude TikTok, or 'instagram,youtube' for specific platforms"
+                        )
+                        return
+                    target_platforms = include_platforms
             blocked_platforms = []
             allowed_platforms = []
             
