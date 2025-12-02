@@ -86,13 +86,51 @@ class SchedulingQueue:
                     bangkok_time = scheduled_time.astimezone(self.display_tz)
                     return {
                         'scheduled_at': bangkok_time.strftime('%Y-%m-%d %I:%M %p Bangkok'),
-                        'id': str(existing.id)
+                        'id': str(existing.id),
+                        'status': existing.status
                     }
                 
                 return None
         except SQLAlchemyError as e:
             self.logger.error(f"Error checking duplicate: {e}")
             return None
+    
+    def update_post_platforms(self, username: str, drive_file_id: str, new_platforms: List[str]) -> bool:
+        """Update the platforms of an existing pending scheduled post
+        
+        Args:
+            username: Account username
+            drive_file_id: Google Drive file ID
+            new_platforms: New list of platforms to schedule to
+            
+        Returns:
+            True if updated successfully, False otherwise
+        """
+        try:
+            with SessionLocal() as session:
+                account = session.query(Account).filter(Account.username == username).first()
+                if not account:
+                    self.logger.error(f"Account {username} not found for platform update")
+                    return False
+                
+                existing = session.query(ScheduledPost).filter(
+                    ScheduledPost.account_id == account.id,
+                    ScheduledPost.drive_file_id == drive_file_id,
+                    ScheduledPost.status == 'pending'
+                ).first()
+                
+                if existing:
+                    old_platforms = existing.platforms
+                    existing.platforms = new_platforms
+                    session.commit()
+                    self.logger.info(f"✅ Updated platforms for {drive_file_id}: {old_platforms} -> {new_platforms}")
+                    return True
+                else:
+                    self.logger.warning(f"No pending post found for {drive_file_id} to update")
+                    return False
+        except SQLAlchemyError as e:
+            self.logger.error(f"Error updating post platforms: {e}")
+            return False
     
     def _generate_schedule_times_from_start(self, num_posts: int, start_time: datetime) -> List[datetime]:
         """Generate randomized schedule times starting from a specific time

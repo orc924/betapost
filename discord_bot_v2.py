@@ -568,10 +568,11 @@ class AutoRepostBotV2(commands.Bot):
         @app_commands.describe(
             drive_link="Google Drive folder/file link",
             username="Upload-Post account username",
-            platforms="Platforms to post to (default: all). Use 'all,-tiktok' to exclude TikTok, or 'instagram,youtube' for specific platforms"
+            platforms="Platforms to post to (default: all). Use 'all,-tiktok' to exclude TikTok, or 'instagram,youtube' for specific platforms",
+            force="Update platforms if video is already scheduled (default: false)"
         )
         @app_commands.autocomplete(username=self.username_autocomplete, platforms=self.platform_autocomplete)
-        async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all'):
+        async def schedule(interaction: discord.Interaction, drive_link: str, username: str, platforms: str = 'all', force: bool = False):
             # Defer IMMEDIATELY - before ANY logging or processing
             try:
                 await interaction.response.defer()
@@ -714,43 +715,72 @@ class AutoRepostBotV2(commands.Bot):
                 
                 # DUPLICATE DETECTION: Check if any videos are already scheduled
                 duplicates = []
-                for file_id, filename in zip(file_ids, filenames):
-                    existing = self.scheduling_queue.check_duplicate(username, file_id)
+                for fid, filename in zip(file_ids, filenames):
+                    existing = self.scheduling_queue.check_duplicate(username, fid)
                     if existing:
-                        duplicates.append((filename, existing))
+                        duplicates.append((fid, filename, existing))
                 
                 if duplicates:
-                    # STRICT character limit to prevent Discord 2000 char error 50035
-                    # Base message is ~150 chars, leave 1800 for list
-                    base_msg = f"⚠️ **{len(duplicates)} Duplicate Video(s) Detected**\n\nThese videos are already scheduled for **{username}**:\n\n"
-                    footer_msg = f"\n\nUse `/scheduled {username}` to view the full queue."
-                    
-                    # Build list conservatively - max 1500 chars for safety
-                    duplicate_lines = []
-                    char_count = 0
-                    MAX_CHARS = 1500
-                    
-                    for fname, existing in duplicates:
-                        # Very short format: ~60 chars per line max
-                        line = f"• {fname[:25]}... - duplicate\n"
-                        if char_count + len(line) > MAX_CHARS:
-                            break
-                        duplicate_lines.append(line.rstrip())
-                        char_count += len(line)
-                    
-                    duplicate_msg = "\n".join(duplicate_lines)
-                    remaining = len(duplicates) - len(duplicate_lines)
-                    if remaining > 0:
-                        duplicate_msg += f"\n...and {remaining} more duplicates"
-                    
-                    full_msg = base_msg + duplicate_msg + footer_msg
-                    
-                    # Final safety check - truncate if somehow still too long
-                    if len(full_msg) > 1950:
-                        full_msg = full_msg[:1947] + "..."
-                    
-                    await interaction.followup.send(full_msg)
-                    return
+                    if force:
+                        # FORCE mode: Update existing pending posts with new platforms
+                        updated_count = 0
+                        for fid, filename, existing in duplicates:
+                            if existing.get('status') == 'pending':
+                                # Update platforms for this pending post
+                                success = self.scheduling_queue.update_post_platforms(username, fid, target_platforms)
+                                if success:
+                                    updated_count += 1
+                                    self.logger.info(f"✅ Force-updated platforms for {filename} to {target_platforms}")
+                        
+                        if updated_count > 0:
+                            platform_emojis = {'tiktok': '🎵', 'youtube': '📺', 'instagram': '📸', 'x': '𝕏', 'threads': '🧵'}
+                            platform_display = ' '.join([platform_emojis.get(p, '📱') for p in target_platforms])
+                            await interaction.followup.send(
+                                f"✅ **Force-updated {updated_count} video(s)**\n\n"
+                                f"Updated platforms to: {platform_display}\n"
+                                f"Account: **{username}**\n\n"
+                                f"Use `/scheduled {username}` to view the updated queue."
+                            )
+                            return
+                        else:
+                            await interaction.followup.send(
+                                f"⚠️ **No pending videos to update**\n\n"
+                                f"The {len(duplicates)} duplicate video(s) are already posted (not pending).\n"
+                                f"Force mode can only update **pending** scheduled posts."
+                            )
+                            return
+                    else:
+                        # Normal mode: Show duplicates and suggest force option
+                        # STRICT character limit to prevent Discord 2000 char error 50035
+                        base_msg = f"⚠️ **{len(duplicates)} Duplicate Video(s) Detected**\n\nThese videos are already scheduled for **{username}**:\n\n"
+                        footer_msg = f"\n\n💡 **Tip:** Use `force:True` to update the platforms of pending videos.\nUse `/scheduled {username}` to view the full queue."
+                        
+                        # Build list conservatively - max 1400 chars for safety
+                        duplicate_lines = []
+                        char_count = 0
+                        MAX_CHARS = 1400
+                        
+                        for fid, fname, existing in duplicates:
+                            status = existing.get('status', 'unknown')
+                            line = f"• {fname[:25]}... ({status})\n"
+                            if char_count + len(line) > MAX_CHARS:
+                                break
+                            duplicate_lines.append(line.rstrip())
+                            char_count += len(line)
+                        
+                        duplicate_msg = "\n".join(duplicate_lines)
+                        remaining = len(duplicates) - len(duplicate_lines)
+                        if remaining > 0:
+                            duplicate_msg += f"\n...and {remaining} more duplicates"
+                        
+                        full_msg = base_msg + duplicate_msg + footer_msg
+                        
+                        # Final safety check - truncate if somehow still too long
+                        if len(full_msg) > 1950:
+                            full_msg = full_msg[:1947] + "..."
+                        
+                        await interaction.followup.send(full_msg)
+                        return
                 
                 # Get minimum remaining across all platforms for scheduling
                 # CRITICAL: Must count BOTH posted AND already-scheduled posts
