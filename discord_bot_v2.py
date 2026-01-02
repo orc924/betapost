@@ -1601,8 +1601,9 @@ class AutoRepostBotV2(commands.Bot):
         )
         @app_commands.autocomplete(username=self.username_autocomplete)
         async def delete_account(interaction: discord.Interaction, username: str, confirm: str):
+            self.logger.info(f"🔍 Channel check: user_channel={interaction.channel_id}, allowed={self.allowed_channel_id}, match={interaction.channel_id == self.allowed_channel_id}")
             if interaction.channel_id != self.allowed_channel_id:
-                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
+                await interaction.response.send_message(f"⚠️ Please use commands in <#{self.allowed_channel_id}> (Your channel: {interaction.channel_id})", ephemeral=True)
                 return
             
             await interaction.response.defer()
