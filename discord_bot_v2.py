@@ -285,7 +285,7 @@ class AutoRepostBotV2(commands.Bot):
         
         self.monitoring_active = False
         self.notification_channel = None
-        self.allowed_channel_id = 1424354176884015104
+        self.allowed_channel_id = 1456728007866843221
         self.ny_tz = pytz.timezone('America/New_York')
         self.bangkok_tz = pytz.timezone('Asia/Bangkok')
         
