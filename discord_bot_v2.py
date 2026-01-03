@@ -1566,6 +1566,9 @@ class AutoRepostBotV2(commands.Bot):
                 # Reload account manager cache
                 self.account_manager._load_accounts()
                 
+                # Update autocomplete cache immediately
+                self._accounts_cache = [new_username if acc == old_username else acc for acc in self._accounts_cache]
+                
                 embed = discord.Embed(
                     title="✅ Account Renamed",
                     description=f"**{old_username}** → **{new_username}**\n\nAll scheduled posts and history updated!",
@@ -1621,6 +1624,9 @@ class AutoRepostBotV2(commands.Bot):
                 
                 # Reload account manager cache
                 self.account_manager._load_accounts()
+                
+                # Clear autocomplete cache immediately
+                self._accounts_cache = [acc for acc in self._accounts_cache if acc != username]
                 
                 embed = discord.Embed(
                     title="🗑️ Account Deleted",
