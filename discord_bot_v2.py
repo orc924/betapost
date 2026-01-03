@@ -2017,9 +2017,14 @@ class AutoRepostBotV2(commands.Bot):
         
         @self.tree.command(name="status", description="View system status")
         async def status(interaction: discord.Interaction):
-            await interaction.response.defer()
+            # Respond IMMEDIATELY with simple message first
+            try:
+                await interaction.response.send_message("🔄 Loading status...", ephemeral=False)
+            except Exception as e:
+                self.logger.error(f"Status command failed to respond: {e}")
+                return
             
-            
+            # Now update with full status using followup
             accounts = self.account_manager.list_accounts()
             all_pending = self.scheduling_queue.get_pending_posts()
             
