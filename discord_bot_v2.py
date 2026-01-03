@@ -553,9 +553,15 @@ class AutoRepostBotV2(commands.Bot):
         async def sync_commands(ctx):
             """Force sync slash commands to this server (instant)"""
             try:
+                await ctx.send("🔄 Clearing old commands and re-syncing...")
+                # Clear guild commands first to remove stale cached commands
+                self.tree.clear_commands(guild=ctx.guild)
+                await self.tree.sync(guild=ctx.guild)
+                
+                # Now copy and sync fresh commands
                 self.tree.copy_global_to(guild=ctx.guild)
                 synced = await self.tree.sync(guild=ctx.guild)
-                await ctx.send(f'✅ Synced {len(synced)} slash commands to this server! Try typing `/` now and you should see parameter fields.')
+                await ctx.send(f'✅ Cleared and re-synced {len(synced)} slash commands! Press Ctrl+R in Discord to reload your client.')
                 self.logger.info(f"Guild-specific sync completed: {len(synced)} commands")
             except Exception as e:
                 await ctx.send(f'❌ Sync failed: {e}')
