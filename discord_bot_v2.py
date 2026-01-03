@@ -552,9 +552,6 @@ class AutoRepostBotV2(commands.Bot):
         @self.command(name='syncnow')
         async def sync_commands(ctx):
             """Force sync slash commands to this server (instant)"""
-            if ctx.channel.id != self.allowed_channel_id:
-                return
-            
             try:
                 self.tree.copy_global_to(guild=ctx.guild)
                 synced = await self.tree.sync(guild=ctx.guild)
@@ -583,9 +580,6 @@ class AutoRepostBotV2(commands.Bot):
             # Now safe to log
             self.logger.info(f"📥 SCHEDULE COMMAND: user={username}, platforms={platforms}")
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             account = self.account_manager.get_account(username)
             if not account:
@@ -906,9 +900,6 @@ class AutoRepostBotV2(commands.Bot):
         async def check_video(interaction: discord.Interaction, drive_link: str, username: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 loop = asyncio.get_event_loop()
@@ -966,9 +957,6 @@ class AutoRepostBotV2(commands.Bot):
             # Log command invocation
             self.logger.info(f"📤 /instantpost CALLED: user={interaction.user}, username={username}, platforms={platforms}, link={drive_link[:50]}...")
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>")
-                return
             
             account = self.account_manager.get_account(username)
             if not account:
@@ -1388,9 +1376,6 @@ class AutoRepostBotV2(commands.Bot):
         async def kpi(interaction: discord.Interaction, username: Optional[str] = None):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             if username:
                 status = self.account_manager.get_kpi_status(username)
@@ -1460,9 +1445,6 @@ class AutoRepostBotV2(commands.Bot):
         async def set_kpi(interaction: discord.Interaction, username: str, limit: int):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             if limit < 0 or limit > 100:
                 await interaction.followup.send("❌ KPI limit must be between 0 (unlimited) and 100", ephemeral=True)
@@ -1489,9 +1471,6 @@ class AutoRepostBotV2(commands.Bot):
         async def set_uploadpost_profile(interaction: discord.Interaction, username: str, uploadpost_profile: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             account = self.account_manager.get_account(username)
             if not account:
@@ -1533,9 +1512,6 @@ class AutoRepostBotV2(commands.Bot):
         async def renameaccount(interaction: discord.Interaction, old_username: str, new_username: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             # Check if old account exists
             old_account = self.account_manager.get_account(old_username)
@@ -1605,9 +1581,6 @@ class AutoRepostBotV2(commands.Bot):
         async def delete_account(interaction: discord.Interaction, username: str, confirm: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             # Check if account exists
             account = self.account_manager.get_account(username)
@@ -1662,9 +1635,6 @@ class AutoRepostBotV2(commands.Bot):
         async def diagnostics(interaction: discord.Interaction):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             embed = discord.Embed(
                 title="🔍 System Diagnostics",
@@ -1786,9 +1756,6 @@ class AutoRepostBotV2(commands.Bot):
         async def errors(interaction: discord.Interaction):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             # Get active failures from RetryManager
             failures = RetryManager.get_active_failures(limit=20)
@@ -1903,9 +1870,6 @@ class AutoRepostBotV2(commands.Bot):
             # Defer immediately
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             if username:
                 posts = self.scheduling_queue.get_user_scheduled_posts(username)
@@ -2049,9 +2013,6 @@ class AutoRepostBotV2(commands.Bot):
         async def status(interaction: discord.Interaction):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             accounts = self.account_manager.list_accounts()
             all_pending = self.scheduling_queue.get_pending_posts()
@@ -2120,9 +2081,6 @@ class AutoRepostBotV2(commands.Bot):
         async def debug_duplicates(interaction: discord.Interaction):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 all_posts = self.scheduling_queue.queue
@@ -2182,9 +2140,6 @@ class AutoRepostBotV2(commands.Bot):
         async def debug_logs(interaction: discord.Interaction):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 log_file = "logs/bot.log"
@@ -2227,9 +2182,6 @@ class AutoRepostBotV2(commands.Bot):
         async def delete_post(interaction: discord.Interaction, username: str, platform: str, filenames: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             # Get all posts for this user
             all_posts = self.scheduling_queue.get_user_scheduled_posts(username)
@@ -2319,9 +2271,6 @@ class AutoRepostBotV2(commands.Bot):
             await interaction.response.defer()
             
             # Channel check after defer
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             loop = asyncio.get_event_loop()
             count = await loop.run_in_executor(
@@ -2347,9 +2296,6 @@ class AutoRepostBotV2(commands.Bot):
             await interaction.response.defer()
             
             # Channel check after defer
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
@@ -2379,9 +2325,6 @@ class AutoRepostBotV2(commands.Bot):
         async def sync_platforms(interaction: discord.Interaction, username: Optional[str] = None):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             loop = asyncio.get_event_loop()
             
@@ -2445,9 +2388,6 @@ class AutoRepostBotV2(commands.Bot):
         async def set_cta(interaction: discord.Interaction, username: str, cta_message: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 db = SessionLocal()
@@ -2493,9 +2433,6 @@ class AutoRepostBotV2(commands.Bot):
         async def view_cta(interaction: discord.Interaction, username: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 db = SessionLocal()
@@ -2546,9 +2483,6 @@ class AutoRepostBotV2(commands.Bot):
         async def remove_cta(interaction: discord.Interaction, username: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 db = SessionLocal()
@@ -2603,9 +2537,6 @@ class AutoRepostBotV2(commands.Bot):
         async def set_platform_limit(interaction: discord.Interaction, username: str, platform: str, limit: int):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             if limit < 1:
                 await interaction.followup.send("❌ Limit must be at least 1 post per day!")
@@ -2668,9 +2599,6 @@ class AutoRepostBotV2(commands.Bot):
         async def view_platform_limits(interaction: discord.Interaction, username: str):
             await interaction.response.defer()
             
-            if self.allowed_channel_id and interaction.channel_id != self.allowed_channel_id:
-                await interaction.followup.send(f"⚠️ Please use commands in <#{self.allowed_channel_id}>", ephemeral=True)
-                return
             
             try:
                 db = SessionLocal()
